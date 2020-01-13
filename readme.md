@@ -1,0 +1,31 @@
+This script produces the iqrs and percentiles for a list of genes and rpkms, compared to an
+expression matrix in vardb.
+
+
+To use, you will need:
+-your gateway login
+-pyshop login
+-hawq password and username
+-the name in vardb of the matrix you want to use
+-a csv file with two fields per line: gene_id and rpkm
+
+
+SSH into gateway.
+
+Set up venv and install dependencies:
+
+> python3 -m venv venv
+> source venv/bin/activate
+> pip install -U setuptools pip
+> pip install sqlalchemy
+> pip install vardb-schema --extra-index-url http://pyshop.bcgsc.ca/simple/ --trusted-host pyshop.bcgsc.ca
+
+
+Add your hawq password to the environment, with the variable 'HAWQ_PASS':
+
+> export HAWQ_PASS='your_password'
+
+
+Run the script:
+
+python3 get_iqrs_and_percentiles.py --matrix-id test_coadread_v9 --input-file test_pog_rpkms.csv
