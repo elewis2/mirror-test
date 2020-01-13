@@ -17,9 +17,13 @@ Steps:
 2. Set up venv and install dependencies:
 
 > python3 -m venv venv
+
 > source venv/bin/activate
+
 > pip install -U setuptools pip
+
 > pip install sqlalchemy
+
 > pip install vardb-schema --extra-index-url http://pyshop.bcgsc.ca/simple/ --trusted-host pyshop.bcgsc.ca
 
 
