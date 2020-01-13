@@ -10,6 +10,7 @@ from vardb_schema.tables.expression_matrix_tables import (
     ExpressionMatrixCoverageValues,
     ExpressionMatrixRpkmQuartiles,
 )
+from vardb_schema.tables.gene_models import GeneCrossReference
 from vardb_schema.tools.load_tools import df_to_base_table, full_name
 
 
@@ -152,13 +153,25 @@ def main():
         df=df,
     )
 
+    input_mapped_gene_ids = f"{input_table}_mapped_gene_ids"
+
+    # get the names used in the tcga data corresponding to the ens names in the input file
+    conn.execute(
+        f"""
+        create temp table {input_mapped_gene_ids} as
+        select {full_name(GeneCrossReference)}.to_gene_id as gene_id, {input_table}.rpkm
+        from {input_table}, {full_name(GeneCrossReference)}
+        where {input_table}.gene_id = {full_name(GeneCrossReference)}.from_gene_id;
+    """
+    )
+
     # create a filtered version of the input gene list containing only the
     # genes included in the matrix definition
     conn.execute(
         f"""create temp table {input_filtered} as
-        select {input_table}.gene_id, {input_table}.rpkm
-        from {input_table}, {full_name(ExpressionMatrixGenes)}
-        where {input_table}.gene_id = {full_name(ExpressionMatrixGenes)}.gene_id
+        select {input_mapped_gene_ids}.gene_id, {input_mapped_gene_ids}.rpkm
+        from {input_mapped_gene_ids}, {full_name(ExpressionMatrixGenes)}
+        where {input_mapped_gene_ids}.gene_id = {full_name(ExpressionMatrixGenes)}.gene_id
         and {full_name(ExpressionMatrixGenes)}.matrix_id = '{matrix_id}';"""
     )
 
