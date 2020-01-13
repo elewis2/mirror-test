@@ -124,6 +124,7 @@ def main():
     session_id = ''.join(str(datetime.datetime.now().timestamp()).split('.'))
 
     input_table = f'vdbem_{session_id}_input'
+    input_mapped_gene_ids = f"{input_table}_mapped_gene_ids"
     input_filtered = f'vdbem_{session_id}_input_filtered'
     iqrs = f'vdbem_{session_id}_iqrs'
     percentiles = f'vdbem_{session_id}_percentiles'
@@ -152,8 +153,6 @@ def main():
         conn=conn,
         df=df,
     )
-
-    input_mapped_gene_ids = f"{input_table}_mapped_gene_ids"
 
     # get the names used in the tcga data corresponding to the ens names in the input file
     conn.execute(
