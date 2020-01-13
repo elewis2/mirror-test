@@ -30,4 +30,4 @@ Steps:
 
 4. Run the script:
 
-python3 get_iqrs_and_percentiles.py --matrix-id test_coadread_v9 --input-file test_pog_rpkms.csv
+> python3 get_iqrs_and_percentiles.py --matrix-id test_coadread_v9 --input-file test_pog_rpkms.csv
