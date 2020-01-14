@@ -19,8 +19,9 @@ Steps:
 > python3 -m venv venv \
 > source venv/bin/activate \
 > pip install -U setuptools pip \
-> pip install sqlalchemy \
-> pip install vardb-schema --extra-index-url http://pyshop.bcgsc.ca/simple/ --trusted-host pyshop.bcgsc.ca
+> pip install --index-url  https://pypi.bcgsc.ca/gsc/packages/ --trusted-host https://pypi.bcgsc.ca vardb-schema
+
+For the most recent updates to vardb-schema, use the url https://devpi.bcgsc.ca/gsc/packages/ instead.
 
 
 3. Add your hawq password to the environment, with the variable 'HAWQ_PASS':
