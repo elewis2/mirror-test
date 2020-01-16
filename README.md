@@ -7,6 +7,11 @@ To use, you will need:
 - pyshop login
 - hawq password and username
 - the name in vardb of the matrix you want to use
+
+eg:
+
+> test_coadread_v9
+
 - a csv file with two fields per line: gene_id and rpkm
 
 The input file should be an arbitrary number of lines each with the same format as the following:
@@ -21,6 +26,9 @@ The input file should be comma-delimited and should have no header.
 
 At the moment the script expects ens69 gene names, and converts them to the gene naming system used
 the TCGA expression data.
+
+
+
 
 
 
