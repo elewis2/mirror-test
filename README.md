@@ -14,15 +14,16 @@ eg:
 
 - a csv file with two fields per line: gene_id and rpkm
 
-The input file should be an arbitrary number of lines each with the same format as the following:
+The input file should be an arbitrary number of lines starting with the header 'gene_id,rpkm', like the following:
 
+>gene_id,rpkm \
 >ENSG00000130540,0 \
 >ENSG00000130538,0 \
 >ENSG00000130489,57.1774 \
 >ENSG00000130487,2.0327 \
 >ENSG00000128408,1.1928 \
 
-The input file should be comma-delimited and should have no header.
+The input file should be comma-delimited.
 
 At the moment the script expects ens69 gene names, and converts them to the gene naming system used
 the TCGA expression data.
