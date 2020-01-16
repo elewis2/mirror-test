@@ -11,6 +11,7 @@ To use, you will need:
 eg:
 
 > test_coadread_v9
+> test_coadread_normal_v9
 
 - a csv file with two fields per line: gene_id and rpkm
 
