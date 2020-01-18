@@ -158,7 +158,9 @@ def main():
     conn.execute(
         f"""
         create temp table {input_mapped_gene_ids} as
-        select {full_name(GeneCrossReference)}.to_gene_id as gene_id, {input_table}.rpkm
+        select {input_table}.gene_id as input_gene_id,
+        {full_name(GeneCrossReference)}.to_gene_id as gene_id,
+        {input_table}.rpkm
         from {input_table}, {full_name(GeneCrossReference)}
         where {input_table}.gene_id = {full_name(GeneCrossReference)}.from_gene_id;
     """
@@ -185,8 +187,15 @@ def main():
     )
 
     output_list = conn.execute(
-        f"""select {iqrs}.gene_id, {iqrs}.kiqr, {percentiles}.percentile
-        from {iqrs} join {percentiles} using (gene_id);"""
+        f"""select
+        {input_mapped_gene_ids}.input_gene_id,
+        {input_mapped_gene_ids}.gene_id,
+        {input_mapped_gene_ids}.rpkm,
+        {percentiles}.percentile,
+        {iqrs}.kiqr
+        from {input_mapped_gene_ids}
+        join {iqrs} using (gene_id)
+        join {percentiles} using (gene_id);"""
     ).fetchall()
     output_df = pd.DataFrame(output_list, columns=['gene_id', 'iqr', 'percentile'])
     output_filename = f'output_for_{matrix_id}_{input_file}'
