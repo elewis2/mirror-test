@@ -3,7 +3,7 @@ import datetime
 from sqlalchemy import create_engine
 import pandas as pd
 
-from vardb_schema.tools.parsers import add_hawq_connection_args
+from vardb_schema.tools.parsers import get_parser, add_args
 from vardb_schema.tools.connection_tools import get_url
 from vardb_schema.tables.expression_matrix_tables import (
     ExpressionMatrixGenes,
@@ -14,24 +14,24 @@ from vardb_schema.tables.gene_models import GeneCrossReference
 from vardb_schema.tools.load_tools import df_to_base_table, full_name
 
 
-def get_parser():
+def get_args():
     """
     Gets the arg parser and adds the args needed.
 
     Returns:
         (argparse.ArgumentParser): parser of args for connecting to hawq evaluating one input file
      """
-    parser = argparse.ArgumentParser(
+    parser = get_parser(
         description='Gets command line args for connecting to db and options for running this microservice'
     )
-    parser = add_hawq_connection_args(parser)
+    parser = add_args(parser, hawq=True, hdfs=True)
     parser.add_argument(
         '--matrix-id', help='The id in vardb of the expression matrix', required=True
     )
     parser.add_argument(
         '--input-file', help='The list of gene ids and rpkms to compare', required=True
     )
-    return parser
+    return parser.parse_args()
 
 
 def sql_to_calculate_iqrs(input_filtered, matrix_id, iqrs):
