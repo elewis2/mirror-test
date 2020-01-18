@@ -48,9 +48,9 @@ Steps:
 For the most recent updates to vardb-schema, use the url https://devpi.bcgsc.ca/gsc/packages/ instead.
 
 
-3. Add your hawq password to the environment, with the variable 'HAWQ_PASS':
+3. Add your hawq password to the environment, with the variable 'VDB_PASS':
 
-> export HAWQ_PASS='your_password'
+> export VDB_PASS='your_password'
 
 
 4. Run the script:
