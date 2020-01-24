@@ -1,18 +1,17 @@
+
+## How to use get_iqrs_and_percentiles.py
+
 This script produces the iqrs and percentiles for a list of genes and rpkms, compared to an
 expression matrix in vardb.
 
 
 To use, you will need:
-- your gateway login
+- gateway login
 - pyshop login
 - hawq password and username
-- the name in vardb of the matrix you want to use
-
-eg:
-
-> test_coadread_v9
-> test_coadread_normal_v9
-
+- the id in vardb of the matrix you want to use. eg:
+    test_coadread_v9\
+    test_coadread_normal_v9
 - a csv file with two fields per line: gene_id and rpkm
 
 The input file should be an arbitrary number of lines starting with the header 'gene_id,rpkm', like the following:
@@ -30,10 +29,6 @@ At the moment the script expects ens69 gene names, and converts them to the gene
 the TCGA expression data.
 
 
-
-
-
-
 Steps:
 
 1. SSH into gateway.
@@ -43,16 +38,13 @@ Steps:
 > python3 -m venv venv \
 > source venv/bin/activate \
 > pip install -U setuptools pip \
-> pip install --index-url  https://pypi.bcgsc.ca/gsc/packages/ --trusted-host https://pypi.bcgsc.ca vardb-schema
+> pip install --extra-index-url  https://pypi.bcgsc.ca/gsc/packages/ --trusted-host https://pypi.bcgsc.ca vardb-schema
 
-For the most recent updates to vardb-schema, use the url https://devpi.bcgsc.ca/gsc/packages/ instead.
+3. Add your hawq username and password to the environment, with the variables 'VDB_USER' and 'VDB_PASS':
 
-
-3. Add your hawq password to the environment, with the variable 'VDB_PASS':
-
+> export VDB_USER='your_username'
 > export VDB_PASS='your_password'
-
 
 4. Run the script:
 
-> python3 get_iqrs_and_percentiles.py --matrix-id test_coadread_v9 --input-file test_pog_rpkms.csv
+> python3 get_iqrs_and_percentiles.py --matrix-id test_coadread_v9 --input-file /home/test_pog_rpkms.csv
