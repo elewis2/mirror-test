@@ -69,7 +69,9 @@ def sql_to_calculate_iqrs(filtered_input_rpkms, matrix_id, iqrs):
         (str): sql to generate the table containing the iqrs
     """
     matrix_quartiles = full_name(ExpressionMatrixRpkmQuartiles)
-    return f"""
+
+    # create the temp table storing the successfully calculated iqrs
+    result = f"""
         create temp table {iqrs} as
         select {filtered_input_rpkms}.mapped_gene_id,
         (
@@ -80,7 +82,10 @@ def sql_to_calculate_iqrs(filtered_input_rpkms, matrix_id, iqrs):
         where {filtered_input_rpkms}.mapped_gene_id = {matrix_quartiles}.gene_id
         and {matrix_quartiles}.matrix_id = '{matrix_id}'
         and {matrix_quartiles}.rpkm_q3 != {matrix_quartiles}.rpkm_q1;
+    """
 
+    # add null values to the existing temp table for rpkms where the iqr couldn't be calculated
+    result += f"""
         insert into {iqrs}
         select {filtered_input_rpkms}.mapped_gene_id, null
         from {filtered_input_rpkms}, {matrix_quartiles}
@@ -88,6 +93,8 @@ def sql_to_calculate_iqrs(filtered_input_rpkms, matrix_id, iqrs):
         and {matrix_quartiles}.matrix_id = '{matrix_id}'
         and {matrix_quartiles}.rpkm_q3 = {matrix_quartiles}.rpkm_q1;
     """
+
+    return result
 
 
 def sql_to_calculate_percentiles(filtered_input_rpkms, matrix_id, percentiles):
@@ -107,7 +114,7 @@ def sql_to_calculate_percentiles(filtered_input_rpkms, matrix_id, percentiles):
 
     matrix_coverage_values = full_name(ExpressionMatrixCoverageValues)
 
-    # do all the rpkm comparisons and mark which matrix values are equal to the input rpkm
+    # do all the rpkm comparisons, and mark which matrix values are equal to the input rpkm
     # and which are lower
     result = f"""
         create temp table {filtered_input_rpkms}_comparisons as
@@ -129,7 +136,7 @@ def sql_to_calculate_percentiles(filtered_input_rpkms, matrix_id, percentiles):
         from {filtered_input_rpkms}_comparisons group by mapped_gene_id;
     """
 
-    # do the percentile calculation, using the above results
+    # do the percentile calculation, using the above counts
     result += f"""
         create temp table {percentiles} as
         select mapped_gene_id,
