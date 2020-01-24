@@ -1,9 +1,7 @@
 
-# VarDB Schema
+# VarDB Expression Microservice
 
 - [Prerequisites](#prerequisites)
-- [Instructions for Developers](#instructions-for-developers)
-- [Instructions for Users](#instructions-for-users)
 - [Running the flask app](#running-the-flask-app)
 
 This is a microservice that provides an interface with the vardb_schema expression data.
