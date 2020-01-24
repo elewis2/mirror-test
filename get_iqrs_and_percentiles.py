@@ -44,10 +44,12 @@ def get_args():
     parser = get_parser(description='Gets args for connecting to db and running this microservice')
     parser = add_args(parser, hawq=True, hdfs=True)
     parser.add_argument(
-        '--matrix-id', help='The id in vardb of the expression matrix', required=True
+        '--matrix-id', help='The id in vardb of an expression matrix.', required=True
     )
     parser.add_argument(
-        '--input-file', help='The list of gene ids and rpkms to compare', required=True
+        '--input-file',
+        help='The complete pathway to the input file. See README for format requirements.',
+        required=True,
     )
     return parser.parse_args()
 
@@ -67,7 +69,8 @@ def sql_to_calculate_iqrs(filtered_input_rpkms, matrix_id, iqrs):
         (str): sql to generate the table containing the iqrs
     """
     matrix_quartiles = full_name(ExpressionMatrixRpkmQuartiles)
-    return f"""create temp table {iqrs} as
+    return f"""
+        create temp table {iqrs} as
         select {filtered_input_rpkms}.mapped_gene_id,
         (
             ({filtered_input_rpkms}.rpkm::float - {matrix_quartiles}.rpkm_q2)
@@ -83,7 +86,8 @@ def sql_to_calculate_iqrs(filtered_input_rpkms, matrix_id, iqrs):
         from {filtered_input_rpkms}, {matrix_quartiles}
         where {filtered_input_rpkms}.mapped_gene_id = {matrix_quartiles}.gene_id
         and {matrix_quartiles}.matrix_id = '{matrix_id}'
-        and {matrix_quartiles}.rpkm_q3 = {matrix_quartiles}.rpkm_q1;"""
+        and {matrix_quartiles}.rpkm_q3 = {matrix_quartiles}.rpkm_q1;
+    """
 
 
 def sql_to_calculate_percentiles(filtered_input_rpkms, matrix_id, percentiles):
@@ -103,26 +107,29 @@ def sql_to_calculate_percentiles(filtered_input_rpkms, matrix_id, percentiles):
 
     matrix_coverage_values = full_name(ExpressionMatrixCoverageValues)
 
-    # sql to do all the rpkm comparisons to mark which values are equal to and lower
-    # than the input values
-    result = f"""create temp table {filtered_input_rpkms}_comparisons as
+    # do all the rpkm comparisons and mark which matrix values are equal to the input rpkm
+    # and which are lower
+    result = f"""
+        create temp table {filtered_input_rpkms}_comparisons as
         select {filtered_input_rpkms}.mapped_gene_id,
         {filtered_input_rpkms}.rpkm = {matrix_coverage_values}.rpkm as matrix_rpkm_is_equal,
         {filtered_input_rpkms}.rpkm > {matrix_coverage_values}.rpkm as matrix_rpkm_is_lower
         from {filtered_input_rpkms}, {matrix_coverage_values}
         where {filtered_input_rpkms}.mapped_gene_id = {matrix_coverage_values}.gene_id
-        and {matrix_coverage_values}.matrix_id = '{matrix_id}';"""
+        and {matrix_coverage_values}.matrix_id = '{matrix_id}';
+    """
 
-    # sql to count how many rpkms are equal to the input rpkm and how many are lower
+    # count the equal values and the lower values
     result += f"""
         create temp table {filtered_input_rpkms}_comparison_counts as
         select mapped_gene_id,
         count(gene_id) as num_records,
         sum(matrix_rpkm_is_equal::int) as num_equal,
         sum(matrix_rpkm_is_lower::int) as num_lower
-        from {filtered_input_rpkms}_comparisons group by mapped_gene_id;"""
+        from {filtered_input_rpkms}_comparisons group by mapped_gene_id;
+    """
 
-    # sql to do the percentile calculation using the above results
+    # do the percentile calculation, using the above results
     result += f"""
         create temp table {percentiles} as
         select mapped_gene_id,
@@ -130,7 +137,8 @@ def sql_to_calculate_percentiles(filtered_input_rpkms, matrix_id, percentiles):
             (num_lower::float*2 + num_equal::float)
             / (num_records::float*2)
         )*100 as percentile
-        from {filtered_input_rpkms}_comparison_counts;"""
+        from {filtered_input_rpkms}_comparison_counts;
+    """
 
     return result
 
@@ -151,8 +159,8 @@ def main():
 
     df = pd.read_csv(input_file)
 
-    # don't use genes that appear multiple times (due to eg bad gene model conversion strategy)
-    # TODO: improve handling of this problem
+    # don't use genes that appear multiple times in the input
+    # (due to eg bad gene model conversion strategy)
     df['count'] = df.groupby(['gene_id'])['gene_id'].transform('count')
     df = df[df['count'] == 1]
     df = df[['gene_id', 'rpkm']].copy()
@@ -180,15 +188,17 @@ def main():
     """
     )
 
-    # create a filtered version of the input gene, rpkm list containing only the
-    # rpkms for the genes that are actually included in the matrix definition
+    # create a filtered version of the input (gene, rpkm) list, containing only the
+    # rpkms for genes that are actually included in the matrix definition
     filtered_input_rpkms = f'vdbem_{session_id}_filtered_input_rpkms'
     conn.execute(
-        f"""create temp table {filtered_input_rpkms} as
+        f"""
+        create temp table {filtered_input_rpkms} as
         select {mapped_gene_ids}.mapped_gene_id, {mapped_gene_ids}.rpkm
         from {mapped_gene_ids}, {full_name(ExpressionMatrixGenes)}
         where {mapped_gene_ids}.mapped_gene_id = {full_name(ExpressionMatrixGenes)}.gene_id
-        and {full_name(ExpressionMatrixGenes)}.matrix_id = '{matrix_id}';"""
+        and {full_name(ExpressionMatrixGenes)}.matrix_id = '{matrix_id}';
+    """
     )
 
     iqrs = f'vdbem_{session_id}_iqrs'
@@ -206,7 +216,8 @@ def main():
     )
 
     output_list = conn.execute(
-        f"""select
+        f"""
+        select
         {mapped_gene_ids}.input_gene_id,
         {mapped_gene_ids}.mapped_gene_id,
         {mapped_gene_ids}.rpkm,
@@ -214,7 +225,8 @@ def main():
         {iqrs}.kiqr
         from {mapped_gene_ids}, {iqrs}, {percentiles}
         where {mapped_gene_ids}.mapped_gene_id = {iqrs}.mapped_gene_id
-        and {mapped_gene_ids}.mapped_gene_id = {percentiles}.mapped_gene_id;"""
+        and {mapped_gene_ids}.mapped_gene_id = {percentiles}.mapped_gene_id;
+    """
     ).fetchall()
     output_df = pd.DataFrame(
         output_list, columns=['input_gene_id', 'mapped_gene_id', 'rpkm', 'percentile', 'kiqr']
