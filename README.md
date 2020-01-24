@@ -33,12 +33,14 @@ Steps:
 
 1. SSH into gateway.
 
-2. Set up venv and install dependencies:
+2. Set up venv, clone the repo and install dependencies:
 
 > python3 -m venv venv \
 > source venv/bin/activate \
 > pip install -U setuptools pip \
-> pip install --extra-index-url  https://pypi.bcgsc.ca/gsc/packages/ --trusted-host https://pypi.bcgsc.ca vardb-schema
+> git clone https://elewis@svn.bcgsc.ca/bitbucket/scm/dat/vardb_expression_microservice.git
+> cd vardb_expression_microservice
+> pip install -r requirements.txt --extra-index-url https://pypi.bcgsc.ca/gsc/packages/
 
 3. Add your hawq username and password to the environment, with the variables 'VDB_USER' and 'VDB_PASS':
 
