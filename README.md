@@ -28,7 +28,7 @@ To run the flask app:
     export VDB_USER='your username'
     export FLASK_APP=vdbem_api
     export FLASK_ENV=development
-    flask run \
+    flask run
 
 then in a browser go to
 

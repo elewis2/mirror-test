@@ -4,7 +4,9 @@ import json
 
 from flask import Flask, request, g, abort, jsonify, Response
 from sqlalchemy import create_engine
-from vardb_schema.tools import connection_tools, parsers
+from vardb_schema.tools.connection_tools import get_url
+from vardb_schema.tools.parsers import get_parser, add_args
+from vardb_schema.tools.load_tools import full_name
 from vardb_schema.tables.expression_matrix_tables import ExpressionMatrices
 
 
@@ -48,7 +50,5 @@ def create_app(test_config=None):
 
 
 def get_matrices(conn):
-    matrix_names = conn.execute(
-        'select id from expression_matrices.expression_matrices;'
-    ).fetchall()
+    matrix_names = conn.execute(f'select id from {full_name(ExpressionMatrices)};').fetchall()
     return jsonify_result(matrix_names)
