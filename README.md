@@ -23,7 +23,7 @@ To run the flask app:
     pip install -U setuptools pip
     git clone https://elewis@svn.bcgsc.ca/bitbucket/scm/dat/vardb_expression_microservice.git --branch feature/VDB-804-flask-app
     cd vardb_expression_microservice
-    pip install -r requirements.txt --index-url https://pypi.bcgsc.ca/gsc/packages/
+    pip install . --index-url https://pypi.bcgsc.ca/gsc/packages/
     export VDB_PASS='your password'
     export VDB_USER='your username'
     export FLASK_APP=vdbem_api
