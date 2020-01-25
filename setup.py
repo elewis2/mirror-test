@@ -2,7 +2,7 @@ from setuptools import find_packages
 from setuptools import setup
 
 setup(
-    name='vardb_expression',
+    name='vardb_expression_api',
     version='0.0.1',
     maintainer='vardb',
     maintainer_email='vardb@bcgsc.ca',

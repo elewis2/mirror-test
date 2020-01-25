@@ -26,7 +26,7 @@ To run the flask app:
     pip install . --index-url https://pypi.bcgsc.ca/gsc/packages/
     export VDB_PASS='your password'
     export VDB_USER='your username'
-    export FLASK_APP=vdbem_api
+    export FLASK_APP=vardb_expression_api
     export FLASK_ENV=development
     flask run
 
