@@ -10,8 +10,8 @@ from vardb_schema.tools.load_tools import full_name
 from vardb_schema.tables.expression_matrix_tables import ExpressionMatrices
 
 
-def jsonify_result(obj):
-    return jsonify({'result': [dict(row) for row in obj]})
+def jsonify_result(result_list):
+    return jsonify({'result': [dict(row) for row in result_list]})
 
 
 def get_conn():
