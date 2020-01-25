@@ -97,7 +97,7 @@ def sql_to_calculate_iqrs(filtered_input_rpkms, matrix_id, iqrs):
     return result
 
 
-def sql_to_calculate_percentiles(filtered_input_rpkms, matrix_id, percentiles):
+def sql_to_calculate_percentiles(filtered_input_rpkms, matrix_id, percentiles, session_id):
     """
     Generates sql to calculate percentiles.
 
@@ -106,6 +106,7 @@ def sql_to_calculate_percentiles(filtered_input_rpkms, matrix_id, percentiles):
         matrix_coverage_values (str): the name of the table containing rpkms for this matrix
         matrix_id (str): the id of the matrix, used to restrict search of the matrix_coverage_values
         percentiles (str): the name of the temp table that will be created to store the percentiles
+        session_id (str): the string fragment to use to mark new tables as belonging to this session
 
     Returns:
         (str): sql to generate the table containing the percentiles
@@ -116,8 +117,9 @@ def sql_to_calculate_percentiles(filtered_input_rpkms, matrix_id, percentiles):
 
     # do all the rpkm comparisons, and mark which matrix values are equal to the input rpkm
     # and which are lower
+    comparisons = f'vdbem_{session_id}_comparisons'
     result = f"""
-        create temp table {filtered_input_rpkms}_comparisons as
+        create temp table {comparisons} as
         select {filtered_input_rpkms}.mapped_gene_id,
         {filtered_input_rpkms}.rpkm = {matrix_coverage_values}.rpkm as matrix_rpkm_is_equal,
         {filtered_input_rpkms}.rpkm > {matrix_coverage_values}.rpkm as matrix_rpkm_is_lower
@@ -127,13 +129,14 @@ def sql_to_calculate_percentiles(filtered_input_rpkms, matrix_id, percentiles):
     """
 
     # count the equal values and the lower values
+    comparison_counts = f'vdbem_{session_id}_comparison_counts'
     result += f"""
-        create temp table {filtered_input_rpkms}_comparison_counts as
+        create temp table {comparison_counts} as
         select mapped_gene_id,
         count(mapped_gene_id) as num_records,
         sum(matrix_rpkm_is_equal::int) as num_equal,
         sum(matrix_rpkm_is_lower::int) as num_lower
-        from {filtered_input_rpkms}_comparisons group by mapped_gene_id;
+        from {comparisons} by mapped_gene_id;
     """
 
     # do the percentile calculation, using the above counts
@@ -144,7 +147,7 @@ def sql_to_calculate_percentiles(filtered_input_rpkms, matrix_id, percentiles):
             (num_lower::float*2 + num_equal::float)
             / (num_records::float*2)
         )*100 as percentile
-        from {filtered_input_rpkms}_comparison_counts;
+        from {comparison_counts};
     """
 
     return result
@@ -211,7 +214,10 @@ def main():
     iqrs = f'vdbem_{session_id}_iqrs'
     conn.execute(
         sql_to_calculate_iqrs(
-            filtered_input_rpkms=filtered_input_rpkms, matrix_id=matrix_id, iqrs=iqrs
+            filtered_input_rpkms=filtered_input_rpkms,
+            matrix_id=matrix_id,
+            iqrs=iqrs,
+            session_id=session_id,
         )
     )
 
