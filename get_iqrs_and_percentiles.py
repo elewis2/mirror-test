@@ -19,6 +19,7 @@ Uses 'median' strategy to get the percentile. That is:
 import argparse
 import re
 import datetime
+from pathlib import Path
 
 from sqlalchemy import create_engine
 import pandas as pd
@@ -244,7 +245,8 @@ def main():
     output_df = pd.DataFrame(
         output_list, columns=['input_gene_id', 'mapped_gene_id', 'rpkm', 'percentile', 'kiqr']
     )
-    output_filename = f'output_for_{matrix_id}_{input_file}'
+    input_filename = Path(input_file).name
+    output_filename = f'output_for_{matrix_id}_{input_filename}'
     output_df.to_csv(output_filename)
 
     print(f'output written to {output_filename}')
