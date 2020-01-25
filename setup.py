@@ -7,6 +7,6 @@ setup(
     maintainer='DAT',
     maintainer_email='elewis@bcgsc.ca',
     description='expression microservice',
-    install_requires=['flask', 'vardb_schema'],
+    install_requires=['flask==1.1.1', 'vardb_schema>=0.2.0'],
     packages=find_packages(),
 )

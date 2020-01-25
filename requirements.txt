@@ -1,2 +1,0 @@
-Flask
-vardb_schema
