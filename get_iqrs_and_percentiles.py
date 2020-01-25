@@ -136,7 +136,7 @@ def sql_to_calculate_percentiles(filtered_input_rpkms, matrix_id, percentiles, s
         count(mapped_gene_id) as num_records,
         sum(matrix_rpkm_is_equal::int) as num_equal,
         sum(matrix_rpkm_is_lower::int) as num_lower
-        from {comparisons} by mapped_gene_id;
+        from {comparisons} group by mapped_gene_id;
     """
 
     # do the percentile calculation, using the above counts
