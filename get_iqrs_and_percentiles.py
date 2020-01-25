@@ -214,17 +214,17 @@ def main():
     iqrs = f'vdbem_{session_id}_iqrs'
     conn.execute(
         sql_to_calculate_iqrs(
-            filtered_input_rpkms=filtered_input_rpkms,
-            matrix_id=matrix_id,
-            iqrs=iqrs,
-            session_id=session_id,
+            filtered_input_rpkms=filtered_input_rpkms, matrix_id=matrix_id, iqrs=iqrs
         )
     )
 
     percentiles = f'vdbem_{session_id}_percentiles'
     conn.execute(
         sql_to_calculate_percentiles(
-            filtered_input_rpkms=filtered_input_rpkms, matrix_id=matrix_id, percentiles=percentiles
+            filtered_input_rpkms=filtered_input_rpkms,
+            matrix_id=matrix_id,
+            percentiles=percentiles,
+            session_id=session_id,
         )
     )
 
