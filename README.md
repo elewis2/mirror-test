@@ -21,7 +21,9 @@ To run the flask app:
     python3 -m venv venv
     source venv/bin/activate
     pip install -U setuptools pip
-    pip install -r requirements.txt --extra-index-url https://pypi.bcgsc.ca/gsc/packages/
+    git clone https://elewis@svn.bcgsc.ca/bitbucket/scm/dat/vardb_expression_microservice.git --branch feature/VDB-804-flask-app
+    cd vardb_expression_microservice
+    pip install -r requirements.txt --index-url https://pypi.bcgsc.ca/gsc/packages/
     export VDB_PASS='your password'
     export VDB_USER='your username'
     export FLASK_APP=vdbem_api
