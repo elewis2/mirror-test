@@ -21,7 +21,7 @@ The input file should be an arbitrary number of lines starting with the header '
 >ENSG00000130538,0 \
 >ENSG00000130489,57.1774 \
 >ENSG00000130487,2.0327 \
->ENSG00000128408,1.1928 \
+>ENSG00000128408,1.1928
 
 The input file should be comma-delimited.
 
@@ -40,7 +40,7 @@ Steps:
 > pip install -U setuptools pip \
 > git clone https://elewis@svn.bcgsc.ca/bitbucket/scm/dat/vardb_expression_microservice.git
 > cd vardb_expression_microservice
-> pip install -r requirements.txt --extra-index-url https://pypi.bcgsc.ca/gsc/packages/
+> pip install -r requirements.txt --index-url https://pypi.bcgsc.ca/gsc/packages/
 
 3. Add your hawq username and password to the environment, with the variables 'VDB_USER' and 'VDB_PASS':
 
