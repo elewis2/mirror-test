@@ -15,11 +15,11 @@ def jsonify_result(obj):
 
 
 def get_conn():
-    parser = parsers.get_parser('parser for flask')
-    parser = parsers.add_args(parser, hawq=True)
+    parser = get_parser('parser for flask')
+    parser = add_args(parser, hawq=True)
     args, unknown = parser.parse_known_args()
 
-    tr_url = connection_tools.get_url(args, test_refactor=True)
+    tr_url = get_url(args, test_refactor=True)
     tr_engine = create_engine(tr_url)
     conn = tr_engine.connect()
     return conn
