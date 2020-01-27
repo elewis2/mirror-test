@@ -81,7 +81,7 @@ def sql_to_calculate_iqrs(filtered_input_rpkms, matrix_id, iqrs):
     result = f"""
         create temp table {iqrs} as
         select {filtered_input_rpkms}.mapped_gene_id,
-        {filtered_input_rpkms}.unique_mapped_gene_pair,
+        {filtered_input_rpkms}.unique_mapped_gene_id_pair,
         (
             ({filtered_input_rpkms}.rpkm::float - {matrix_quartiles}.rpkm_q2)
             /({matrix_quartiles}.rpkm_q3 - {matrix_quartiles}.rpkm_q1)
@@ -95,7 +95,7 @@ def sql_to_calculate_iqrs(filtered_input_rpkms, matrix_id, iqrs):
     # add null values to the existing temp table for rpkms where the iqr couldn't be calculated
     result += f"""
         insert into {iqrs}
-        select {filtered_input_rpkms}.unique_mapped_gene_pair, {filtered_input_rpkms}.mapped_gene_id, null
+        select {filtered_input_rpkms}.unique_mapped_gene_id_pair, {filtered_input_rpkms}.mapped_gene_id, null
         from {filtered_input_rpkms}, {matrix_quartiles}
         where {filtered_input_rpkms}.mapped_gene_id = {matrix_quartiles}.gene_id
         and {matrix_quartiles}.matrix_id = '{matrix_id}'
@@ -128,7 +128,7 @@ def sql_to_calculate_percentiles(filtered_input_rpkms, matrix_id, percentiles, s
     comparisons = f'vdbem_{session_id}_comparisons'
     result = f"""
         create temp table {comparisons} as
-        select {filtered_input_rpkms}.unique_mapped_gene_pair, {filtered_input_rpkms}.mapped_gene_id,
+        select {filtered_input_rpkms}.unique_mapped_gene_id_pair, {filtered_input_rpkms}.mapped_gene_id,
         {filtered_input_rpkms}.rpkm = {matrix_coverage_values}.rpkm as matrix_rpkm_is_equal,
         {filtered_input_rpkms}.rpkm > {matrix_coverage_values}.rpkm as matrix_rpkm_is_lower
         from {filtered_input_rpkms}, {matrix_coverage_values}
@@ -140,17 +140,17 @@ def sql_to_calculate_percentiles(filtered_input_rpkms, matrix_id, percentiles, s
     comparison_counts = f'vdbem_{session_id}_comparison_counts'
     result += f"""
         create temp table {comparison_counts} as
-        select unique_mapped_gene_pair, mapped_gene_id,
-        count(unique_mapped_gene_pair) as num_records,
+        select unique_mapped_gene_id_pair,
+        count(unique_mapped_gene_id_pair) as num_records,
         sum(matrix_rpkm_is_equal::int) as num_equal,
         sum(matrix_rpkm_is_lower::int) as num_lower
-        from {comparisons} group by mapped_gene_id;
+        from {comparisons} group by unique_mapped_gene_id_pair;
     """
 
     # do the percentile calculation, using the above counts
     result += f"""
         create temp table {percentiles} as
-        select unique_mapped_gene_pair, mapped_gene_id,
+        select unique_mapped_gene_id_pair,
         (
             (num_lower::float*2 + num_equal::float)
             / (num_records::float*2)
@@ -194,7 +194,7 @@ def main():
     )
 
     # get the names used in the tcga data corresponding to the ens names in the input file.
-    # the field 'unique_mapped_gene_pair' is the string combo of the ids of the from-gene and the to-gene.
+    # the field 'unique_mapped_gene_id_pair' is the string combo of the ids of the from-gene and the to-gene.
     # it is assumed that the input gene list contains no duplicates, and the matrix gene list contains
     # no duplicates, but that the mapping of the input gene ids to the matrix gene ids might not be
     # one-to-one or onto. to avoid making the decision about which mappings are valid, all unique
@@ -205,8 +205,8 @@ def main():
         create temp table {mapped_gene_ids} as
         select {raw_input_table}.gene_id as input_gene_id,
         {full_name(GeneCrossReference)}.to_gene_id as mapped_gene_id,
-        {raw_input_table}.gene_id as input_gene_id ||
-            {full_name(GeneCrossReference)}.to_gene_id as mapped_gene_id as unique_mapped_gene_pair,
+        {raw_input_table}.gene_id || {full_name(GeneCrossReference)}.to_gene_id
+            as unique_mapped_gene_id_pair,
         {raw_input_table}.rpkm
         from {raw_input_table}, {full_name(GeneCrossReference)}
         where {raw_input_table}.gene_id = {full_name(GeneCrossReference)}.from_gene_id;
@@ -220,7 +220,7 @@ def main():
         f"""
         create temp table {filtered_input_rpkms} as
         select {mapped_gene_ids}.mapped_gene_id,
-        {mapped_gene_ids}.unique_mapped_gene_pair,
+        {mapped_gene_ids}.unique_mapped_gene_id_pair,
         {mapped_gene_ids}.rpkm
         from {mapped_gene_ids}, {full_name(ExpressionMatrixGenes)}
         where {mapped_gene_ids}.mapped_gene_id = {full_name(ExpressionMatrixGenes)}.gene_id
@@ -250,16 +250,25 @@ def main():
         select
         {mapped_gene_ids}.input_gene_id,
         {mapped_gene_ids}.mapped_gene_id,
+        {mapped_gene_ids}.unique_mapped_gene_id_pair,
         {mapped_gene_ids}.rpkm,
         {percentiles}.percentile,
         {iqrs}.kiqr
         from {mapped_gene_ids}, {iqrs}, {percentiles}
-        where {mapped_gene_ids}.unique_mapped_gene_pair = {iqrs}.unique_mapped_gene_pair
-        and {mapped_gene_ids}.unique_mapped_gene_pair = {percentiles}.unique_mapped_gene_pair;
+        where {mapped_gene_ids}.unique_mapped_gene_id_pair = {iqrs}.unique_mapped_gene_id_pair
+        and {mapped_gene_ids}.unique_mapped_gene_id_pair = {percentiles}.unique_mapped_gene_id_pair;
     """
     ).fetchall()
     output_df = pd.DataFrame(
-        output_list, columns=['input_gene_id', 'mapped_gene_id', 'rpkm', 'percentile', 'kiqr']
+        output_list,
+        columns=[
+            'input_gene_id',
+            'mapped_gene_id',
+            'unique_mapped_pair',
+            'rpkm',
+            'percentile',
+            'kiqr',
+        ],
     )
     input_filename = Path(input_file).name
     output_filename = f'output_for_{matrix_id}_{input_filename}'
