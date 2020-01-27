@@ -26,13 +26,15 @@ To run the flask app:
     pip install . --index-url https://pypi.bcgsc.ca/gsc/packages/
     export VDB_PASS='your password'
     export VDB_USER='your username'
-    export FLASK_APP=vardb_expression_api
-    export FLASK_ENV=development
-    flask run
+    python3 vardb_expression_api.py
 
 then in a browser go to
 
-    http://127.0.0.1:5000/matrix_ids
+    http://127.0.0.1:5001/matrices
+
+or, if you are using gateway,
+
+    http://gateway01.hadoop.bcgsc.ca:5001/matrices
 
 Currently the flask app provides only the endpoint matrix_ids, which is a list of matrix_ids present
 in vardb.
