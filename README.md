@@ -18,11 +18,11 @@ To run the flask app, you will need:
 
 To run the flask app:
 
+    git clone https://elewis@svn.bcgsc.ca/bitbucket/scm/dat/vardb_expression_microservice.git
+    cd vardb_expression_microservice
     python3 -m venv venv
     source venv/bin/activate
     pip install -U setuptools pip
-    git clone https://elewis@svn.bcgsc.ca/bitbucket/scm/dat/vardb_expression_microservice.git --branch feature/VDB-804-flask-app
-    cd vardb_expression_microservice
     pip install . --index-url https://pypi.bcgsc.ca/gsc/packages/
     export VDB_PASS='your password'
     export VDB_USER='your username'
