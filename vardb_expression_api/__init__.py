@@ -25,19 +25,19 @@ def get_conn():
     return conn
 
 
+def get_matrices(conn):
+    matrix_names = conn.execute(f'select * from {full_name(ExpressionMatrices)};').fetchall()
+    return jsonify_result(matrix_names)
+
+
 def create_app(test_config=None):
     app = Flask(__name__)
     app.config.from_mapping(SECRET_KEY='dev')
     conn = get_conn()
 
     @app.route('/matrices', methods=['GET'])
-    def matrix_ids():
+    def matrices():
         return get_matrices(conn)
 
     app.add_url_rule('/', endpoint='matrix_ids')
     return app
-
-
-def get_matrices(conn):
-    matrix_names = conn.execute(f'select * from {full_name(ExpressionMatrices)};').fetchall()
-    return jsonify_result(matrix_names)
