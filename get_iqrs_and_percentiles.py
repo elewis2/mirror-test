@@ -204,12 +204,15 @@ def main():
         f"""
         create temp table {mapped_gene_ids} as
         select {raw_input_table}.gene_id as input_gene_id,
-        {full_name(GeneCrossReference)}.to_gene_id as mapped_gene_id,
-        {raw_input_table}.gene_id || {full_name(GeneCrossReference)}.to_gene_id
-            as unique_mapped_gene_id_pair,
+        gene_list.to_gene_id as mapped_gene_id,
+        gene_list.id as unique_mapped_gene_id_pair,
         {raw_input_table}.rpkm
-        from {raw_input_table}, {full_name(GeneCrossReference)}
-        where {raw_input_table}.gene_id = {full_name(GeneCrossReference)}.from_gene_id;
+        from {raw_input_table},
+            (
+                select distinct id, from_gene_id, to_gene_id
+                from {full_name(GeneCrossReference)}
+            ) as gene_list
+        where {raw_input_table}.gene_id = gene_list.from_gene_id;
     """
     )
 
@@ -256,7 +259,8 @@ def main():
         {iqrs}.kiqr
         from {mapped_gene_ids}, {iqrs}, {percentiles}
         where {mapped_gene_ids}.unique_mapped_gene_id_pair = {iqrs}.unique_mapped_gene_id_pair
-        and {mapped_gene_ids}.unique_mapped_gene_id_pair = {percentiles}.unique_mapped_gene_id_pair;
+        and {mapped_gene_ids}.unique_mapped_gene_id_pair = {percentiles}.unique_mapped_gene_id_pair
+        order by {mapped_gene_ids}.unique_mapped_gene_id_pair;
     """
     ).fetchall()
     output_df = pd.DataFrame(
