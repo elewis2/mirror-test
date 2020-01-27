@@ -39,5 +39,5 @@ def create_app(test_config=None):
     def matrices():
         return get_matrices(conn)
 
-    app.add_url_rule('/', endpoint='matrix_ids')
+    app.add_url_rule('/', endpoint='matrices')
     return app
