@@ -2,14 +2,14 @@ import os
 import json
 from argparse_env import Action
 
-from flask import Flask, request, g, abort, jsonify, Response
+from flask import Flask, request, g, abort, jsonify, Response, session
 from sqlalchemy import create_engine
 from vardb_schema.tools.connection_tools import get_url
 from vardb_schema.tools.parsers import get_parser, add_args
 from vardb_schema.tools.load_tools import full_name
 from vardb_schema.tables.expression_matrix_tables import ExpressionMatrices
 
-
+context = {}
 app = Flask(__name__)
 
 
@@ -17,27 +17,30 @@ def jsonify_result(result_list):
     return jsonify({'result': [dict(row) for row in result_list]})
 
 
+def set_conn():
+    parser = get_parser('parser for vardb')
+    parser = add_args(parser, hawq=True)
+    args, unknown = parser.parse_known_args()
+
+    tr_url = get_url(args, test_refactor=True)
+    tr_engine = create_engine(tr_url)
+    conn = tr_engine.connect()
+
+    app.logger.info(
+        f"""
+        connected to database: {conn.engine.url.database},
+        host: {conn.engine.url.host},
+        port: {conn.engine.url.port}"""
+    )
+    context['conn'] = conn
+
+
 def get_conn():
-    conn = getattr(g, 'connection', None)
-
-    if conn is None:
-
-        parser = get_parser('parser for vardb')
-        parser = add_args(parser, hawq=True)
-        args, unknown = parser.parse_known_args()
-
-        tr_url = get_url(args, test_refactor=True)
-        tr_engine = create_engine(tr_url)
-        conn = tr_engine.connect()
-
-        app.logger.info(
-            f"""db connection: host: {conn.engine.url.host},
-            port: {conn.engine.url.port},
-            database: {conn.engine.url.database}"""
-        )
-
-        g.connection = conn
-
+    if 'conn' not in context or not context['conn']:
+        set_conn()
+    else:
+        app.logger.info(f"already connected to {context['conn'].engine.url.database}")
+    conn = context['conn']
     return conn
 
 
@@ -64,4 +67,7 @@ if __name__ == '__main__':
         SECRET_KEY='dev', FLASK_ENV=flask_args.flask_env, FLASK_APP='vardb_expression_api'
     )
     app.add_url_rule('/', 'matrices', get_matrices)
+    app.logger.info(f'will run on host: {flask_args.hostname} port: {flask_args.flask_port}')
+
+    set_conn()
     app.run(host=flask_args.hostname, port=flask_args.flask_port)
