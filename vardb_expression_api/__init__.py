@@ -30,7 +30,7 @@ def create_app(test_config=None):
     app.config.from_mapping(SECRET_KEY='dev')
     conn = get_conn()
 
-    @app.route('/matrix_ids', methods=['GET'])
+    @app.route('/matrices', methods=['GET'])
     def matrix_ids():
         return get_matrices(conn)
 
@@ -39,5 +39,5 @@ def create_app(test_config=None):
 
 
 def get_matrices(conn):
-    matrix_names = conn.execute(f'select id from {full_name(ExpressionMatrices)};').fetchall()
+    matrix_names = conn.execute(f'select * from {full_name(ExpressionMatrices)};').fetchall()
     return jsonify_result(matrix_names)
