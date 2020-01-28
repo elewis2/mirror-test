@@ -2,7 +2,7 @@ import os
 import json
 from argparse_env import Action
 
-from flask import Flask, request, g, abort, jsonify, Response, session
+from flask import Flask, jsonify
 from sqlalchemy import create_engine
 from vardb_schema.tools.connection_tools import get_url
 from vardb_schema.tools.parsers import get_parser, add_args
