@@ -1,3 +1,8 @@
+"""
+Provides an interface with vardb.
+
+ """
+
 import os
 import json
 from argparse_env import Action
@@ -9,15 +14,29 @@ from vardb_schema.tools.parsers import get_parser, add_args
 from vardb_schema.tools.load_tools import full_name
 from vardb_schema.tables.expression_matrix_tables import ExpressionMatrices
 
-context = {}
+# stores any persistent objects
+CONTEXT = {}
+
 app = Flask(__name__)
 
 
 def jsonify_result(result_list):
+    """
+    JSON-formats query results.
+
+    Args:
+        result_list (list of rows): sql query results
+
+    Returns:
+        (json): jsonified sql query results.
+     """
     return jsonify({'result': [dict(row) for row in result_list]})
 
 
 def set_conn():
+    """
+    Creates a connection to the database and adds it to persistent object storage.
+     """
     parser = get_parser('parser for vardb')
     parser = add_args(parser, hawq=True)
     args, unknown = parser.parse_known_args()
@@ -32,27 +51,37 @@ def set_conn():
         host: {conn.engine.url.host},
         port: {conn.engine.url.port}"""
     )
-    context['conn'] = conn
+    CONTEXT['conn'] = conn
 
 
 def get_conn():
-    if 'conn' not in context or not context['conn']:
+    """
+    Gets an existing database connection, or creates one.
+
+    Returns:
+        conn (sqlalchemy.engine.Connection): the connection to vardb
+     """
+    if 'conn' not in CONTEXT or not CONTEXT['conn']:
         set_conn()
     else:
-        app.logger.info(f"already connected to {context['conn'].engine.url.database}")
-    conn = context['conn']
-    return conn
+        app.logger.info(f"already connected to {CONTEXT['conn'].engine.url.database}")
+    return CONTEXT['conn']
 
 
 @app.route('/matrices', methods=['GET'])
 def get_matrices():
+    """
+    Gets the list of matrices currently in the db.
+
+    Returns:
+        (json): a jsonified list of matrices currently in the db
+     """
     conn = get_conn()
     matrix_names = conn.execute(f'select * from {full_name(ExpressionMatrices)};').fetchall()
     return jsonify_result(matrix_names)
 
 
 if __name__ == '__main__':
-
     flask_arg_parser = get_parser('parser for flask args')
     flask_arg_parser.add_argument('--flask-port', help='The port for flask', default='5001')
     flask_arg_parser.add_argument(
