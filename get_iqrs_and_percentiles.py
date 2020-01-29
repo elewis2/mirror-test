@@ -129,8 +129,8 @@ def sql_to_calculate_percentiles(filtered_input_rpkms, matrix_id, percentiles, s
     result = f"""
         create temp table {comparisons} as
         select {filtered_input_rpkms}.unique_mapped_gene_id_pair, {filtered_input_rpkms}.mapped_gene_id,
-        {filtered_input_rpkms}.rpkm = {matrix_coverage_values}.rpkm as matrix_rpkm_is_equal,
-        {filtered_input_rpkms}.rpkm > {matrix_coverage_values}.rpkm as matrix_rpkm_is_lower
+        {filtered_input_rpkms}.rpkm::float = {matrix_coverage_values}.rpkm as matrix_rpkm_is_equal,
+        {filtered_input_rpkms}.rpkm::float > {matrix_coverage_values}.rpkm as matrix_rpkm_is_lower
         from {filtered_input_rpkms}, {matrix_coverage_values}
         where {filtered_input_rpkms}.mapped_gene_id = {matrix_coverage_values}.gene_id
         and {matrix_coverage_values}.matrix_id = '{matrix_id}';
@@ -247,6 +247,14 @@ def main():
             session_id=session_id,
         )
     )
+
+    test = conn.execute(
+        f"select * from vdbem_{session_id}_comparisons where unique_mapped_gene_id_pair ='ENSG00000000003_TSPAN6|7105';"
+    ).fetchall()
+
+    import pdb
+
+    pdb.set_trace()
 
     output_list = conn.execute(
         f"""
