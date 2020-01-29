@@ -56,6 +56,8 @@ def get_percentile(val, series):
 
 
 def main():
+
+    # TODO: make fresh from matrix id and input filename
     df = pd.read_csv('output_for_test2_coadread_tumour_v9_test_input.csv')
     TEST_SUBSET = df.set_index('input_gene_id').copy()
     TEST_INPUTS = TEST_SUBSET['rpkm'].to_dict()
