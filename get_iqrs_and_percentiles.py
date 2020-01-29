@@ -77,29 +77,56 @@ def sql_to_calculate_iqrs(filtered_input_rpkms, matrix_id, iqrs):
     """
     matrix_quartiles = full_name(ExpressionMatrixRpkmQuartiles)
 
-    # create the temp table storing the successfully calculated iqrs
+    # calculate the quartile values
     result = f"""
+        create temp table rpkm_row_numbers as
+        select matrix_id, gene_id, rpkm, row_number() over(partition by gene_id order by rpkm) as row_num
+        from expression_matrices.expression_matrix_coverage_values where matrix_id = '{matrix_id}';
+
+        create temp table second_quartile as
+        select gene_id, median(rpkm) as q2 from expression_matrices.expression_matrix_coverage_values
+        where matrix_id = '{matrix_id}' group by gene_id;
+
+        create temp table first_quartile as
+        select emcv.gene_id, median(rpkm) as q1 from expression_matrices.expression_matrix_coverage_values as emcv, second_quartile
+        where matrix_id = '{matrix_id}'
+        and emcv.gene_id = second_quartile.gene_id
+        and emcv.rpkm <= second_quartile.q2
+        group by emcv.gene_id;
+
+        create temp table third_quartile as
+        select emcv.gene_id, median(rpkm) as q3 from expression_matrices.expression_matrix_coverage_values as emcv, second_quartile
+        where matrix_id = '{matrix_id}'
+        and emcv.gene_id = second_quartile.gene_id
+        and emcv.rpkm >= second_quartile.q2
+               group by emcv.gene_id;
+
+        create temp table quartiles as
+        select first_quartile.gene_id, first_quartile.q1, second_quartile.q2, third_quartile.q3
+        from first_quartile join second_quartile using (gene_id) join third_quartile using (gene_id);
+            """
+
+    # create the temp table storing the successfully calculated iqrs
+    result += f"""
         create temp table {iqrs} as
         select {filtered_input_rpkms}.mapped_gene_id,
         {filtered_input_rpkms}.unique_mapped_gene_id_pair,
         (
-            ({filtered_input_rpkms}.rpkm::float - {matrix_quartiles}.rpkm_q2)
-            /({matrix_quartiles}.rpkm_q3 - {matrix_quartiles}.rpkm_q1)
+            ({filtered_input_rpkms}.rpkm::float - quartiles.q2)
+            /(quartiles.q3 - quartiles.q1)
         ) as kiqr
-        from {filtered_input_rpkms}, {matrix_quartiles}
-        where {filtered_input_rpkms}.mapped_gene_id = {matrix_quartiles}.gene_id
-        and {matrix_quartiles}.matrix_id = '{matrix_id}'
-        and {matrix_quartiles}.rpkm_q3 != {matrix_quartiles}.rpkm_q1;
+        from {filtered_input_rpkms}, quartiles
+        where {filtered_input_rpkms}.mapped_gene_id = quartiles.gene_id
+        and quartiles.q3 != quartiles.q1;
     """
 
     # add null values to the existing temp table for rpkms where the iqr couldn't be calculated
     result += f"""
         insert into {iqrs}
         select {filtered_input_rpkms}.unique_mapped_gene_id_pair, {filtered_input_rpkms}.mapped_gene_id, null
-        from {filtered_input_rpkms}, {matrix_quartiles}
-        where {filtered_input_rpkms}.mapped_gene_id = {matrix_quartiles}.gene_id
-        and {matrix_quartiles}.matrix_id = '{matrix_id}'
-        and {matrix_quartiles}.rpkm_q3 = {matrix_quartiles}.rpkm_q1;
+        from {filtered_input_rpkms}, quartiles
+        where {filtered_input_rpkms}.mapped_gene_id = quartiles.gene_id
+        and quartiles.q3 = quartiles.q1;
     """
 
     return result
