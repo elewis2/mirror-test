@@ -8,11 +8,12 @@ The functions get_iqr and get_percentile are taken to be correct, so these formu
 carefully reviewed.
 
  """
-
 import pandas as pd
 import glob
 import numpy as np
 import statistics
+
+from scipy import stats
 
 # The output of the script to get iqrs and percentiles is being compared to the output of the
 # IQR and PERCENTILE formulas.
@@ -21,7 +22,7 @@ import statistics
 
 
 # IQR FORMULA:
-def get_iqr(val, series):
+def get_iqr(val, series, interpolation='linear'):
     """ Gets the kiqr of a value in a series.
 
     Args:
@@ -31,9 +32,14 @@ def get_iqr(val, series):
     Returns:
         (float): the kiqr for val in series
      """
-    if series.quantile(0.75) == series.quantile(0.25):
+    if series.quantile(0.75, interpolation=interpolation) == series.quantile(
+        0.25, interpolation=interpolation
+    ):
         return np.nan
-    return (val - series.quantile(0.5)) / (series.quantile(0.75) - series.quantile(0.25))
+    return (val - series.quantile(0.5, interpolation=interpolation)) / (
+        series.quantile(0.75, interpolation=interpolation)
+        - series.quantile(0.25, interpolation=interpolation)
+    )
 
 
 # PERCENTILE FORMULA:
@@ -50,9 +56,8 @@ def get_percentile(val, series):
      """
     if series.shape[0] == 0:
         return np.nan
-    lessthan = series[series < val].shape[0]  # the count of elements in the series less than val
-    equal = series[series == val].shape[0]  # the count of elements in the series equal to val
-    return ((2 * lessthan + equal) / (2 * series.shape[0])) * 100
+
+    return stats.percentileofscore(series, val)
 
 
 def main():
@@ -116,10 +121,20 @@ def main():
     diffs['correct_iqr'] = pd.Series(COMPARISON_IQR)
     diffs['test_iqr'] = pd.Series(TEST_IQR)
 
-    print(f"percentile max diff: {max(diffs['perc_diff'])}")
-    print(f"percentile average diff: {statistics.mean(diffs['perc_diff'])}")
-    print(f"iqr max diff: {max(diffs['iqr_diff'])}")
-    print(f"iqr average diff: {statistics.mean(diffs['iqr_diff'])}")
+    def safe_iqr_diff_percentile(row):
+        if pd.isna(row.iqr_diff) or pd.isna(row.correct_iqr):
+            return np.nan
+        else:
+            return row.iqr_diff / row.correct_iqr
+
+    diffs['iqr_percent_diff'] = diffs.apply(safe_iqr_diff_percentile, axis=1)
+
+    print(f"percentile max diff: {max(diffs['perc_diff'].dropna())}")
+    print(f"percentile average diff: {statistics.mean(diffs['perc_diff'].dropna())}")
+    print(f"iqr max diff: {max(diffs['iqr_diff'].dropna())}")
+    print(f"iqr average diff: {statistics.mean(diffs['iqr_diff'].dropna())}")
+    print(f"iqr max percent diff: {max(diffs['iqr_percent_diff'].dropna())}")
+    print(f"iqr average percent diff: {statistics.mean(diffs['iqr_percent_diff'].dropna())}")
 
     diffs.to_csv('test_output.csv')
 
