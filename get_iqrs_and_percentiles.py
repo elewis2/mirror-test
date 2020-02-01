@@ -41,6 +41,9 @@ from vardb_schema.tables.gene_models import GeneCrossReference
 from vardb_schema.tools.load_tools import df_to_base_table, full_name
 
 
+minval = 0.001
+
+
 def get_args():
     """
     Gets the arg parser and adds the args needed.
@@ -58,81 +61,167 @@ def get_args():
         help='The complete pathway to the input file. See README for format requirements.',
         required=True,
     )
+    parser.add_argument(
+        '--log',
+        help='The log setting to use. Default is None. Other possible values are reg and minvals.',
+        required=False,
+        action='store_true',
+    )
     return parser.parse_args()
 
 
-def sql_to_calculate_iqrs(filtered_input_rpkms, matrix_id, iqrs):
+def calculate_iqrs(conn, filtered_input_rpkms, matrix_id, iqrs, log):
     """
     Generates sql to calculate iqrs. Adds rows with 'null' for iqr value if
     iqr can't be calculated due to divide-by-zero error.
 
+    Uses midpoint interpolation for quartile values that fall between two values in the set.
+    Does NOT use Tukey's hinges.
+
     Args:
+        conn (sqlalchemy.Engine.connection): the connection to the db
         filtered_input_rpkms (str): the name of the table containing the input rpkms for the genes
             actually found in the matrix
         matrix_id (str): the id of the matrix, used to restrict search
         iqrs (str): the name of the temp table that will be created to store the iqrs
+        logtype(str): the log strategy to use to get the iqrs.
 
     Returns:
         (str): sql to generate the table containing the iqrs
     """
-    matrix_quartiles = full_name(ExpressionMatrixRpkmQuartiles)
+    rpkm_val = 'rpkm'
+    if log:
+        rpkm_val = f'case when rpkm > 0 then log(rpkm) else log({minval}) end as rpkm'
 
-    # calculate the quartile values
-    result = f"""
+    # assign row numbers to the sorted rpkms
+    conn.execute(
+        f"""
         create temp table rpkm_row_numbers as
-        select matrix_id, gene_id, rpkm, row_number() over(partition by gene_id order by rpkm) as row_num
-        from expression_matrices.expression_matrix_coverage_values where matrix_id = '{matrix_id}';
+        select matrix_id, gene_id, {rpkm_val},
+        row_number() over(partition by gene_id order by rpkm) as row_num
+        from expression_matrices.expression_matrix_coverage_values
+        where matrix_id = '{matrix_id}';
+    """
+    )
 
-        create temp table second_quartile as
-        select gene_id, median(rpkm) as q2 from expression_matrices.expression_matrix_coverage_values
-        where matrix_id = '{matrix_id}' group by gene_id;
+    # get the total number of rows
+    conn.execute(
+        f"""
+        create temp table total_rpkms as
+        select gene_id, count(gene_id) as total
+        from rpkm_row_numbers group by gene_id;
+    """
+    )
 
-        create temp table first_quartile as
-        select emcv.gene_id, median(rpkm) as q1 from expression_matrices.expression_matrix_coverage_values as emcv, second_quartile
-        where matrix_id = '{matrix_id}'
-        and emcv.gene_id = second_quartile.gene_id
-        and emcv.rpkm <= second_quartile.q2
-        group by emcv.gene_id;
+    # determine the row numbers associated with the ith and jth rows on either side of each
+    # quartile value. if the quartile falls on a single element of the set, the ith and jth rows
+    # should be the same. does NOT use tukey's hinges
+    conn.execute(
+        f"""
+        create temp table median_quartile_row_nums as
+        select gene_id, total / 2 as ith_row,
+        case when mod(total, 2) = 0 then (total / 2) + 1
+        else total / 2 end as jth_row
+        from total_rpkms;
 
-        create temp table third_quartile as
-        select emcv.gene_id, median(rpkm) as q3 from expression_matrices.expression_matrix_coverage_values as emcv, second_quartile
-        where matrix_id = '{matrix_id}'
-        and emcv.gene_id = second_quartile.gene_id
-        and emcv.rpkm >= second_quartile.q2
-               group by emcv.gene_id;
+        create temp table first_quartile_row_nums as
+        select gene_id, ith_row / 2 as ith_row,
+        case when mod(ith_row, 2) = 0 then (ith_row / 2) + 1
+        else ith_row / 2 end as jth_row
+        from median_quartile_row_nums;
 
+        create temp table third_quartile_row_nums as
+        select gene_id, (ith_row / 2) + ith_row as ith_row,
+        case when mod(ith_row, 2) = 0 then (ith_row / 2) + ith_row
+        else (ith_row / 2) + ith_row end as jth_row
+        from median_quartile_row_nums;
+    """
+    )
+
+    # get the rpkms associated with the ith and jth row numbers, for each quartile
+    conn.execute(
+        f"""
+        create temp table median_ith_values as
+        select rpkm_row_numbers.gene_id, rpkm from rpkm_row_numbers, median_quartile_row_nums
+        where rpkm_row_numbers.row_num = median_quartile_row_nums.ith_row
+        and rpkm_row_numbers.gene_id = median_quartile_row_nums.gene_id;
+
+        create temp table first_quartile_ith_values as
+        select rpkm_row_numbers.gene_id, rpkm from rpkm_row_numbers, first_quartile_row_nums
+        where rpkm_row_numbers.row_num = first_quartile_row_nums.ith_row
+        and rpkm_row_numbers.gene_id = first_quartile_row_nums.gene_id;
+
+        create temp table third_quartile_ith_values as
+        select rpkm_row_numbers.gene_id, rpkm from rpkm_row_numbers, third_quartile_row_nums
+        where rpkm_row_numbers.row_num = third_quartile_row_nums.ith_row
+        and rpkm_row_numbers.gene_id = third_quartile_row_nums.gene_id;
+
+        create temp table median_jth_values as
+        select rpkm_row_numbers.gene_id, rpkm from rpkm_row_numbers, median_quartile_row_nums
+        where rpkm_row_numbers.row_num = median_quartile_row_nums.jth_row
+        and rpkm_row_numbers.gene_id = median_quartile_row_nums.gene_id;
+
+        create temp table first_quartile_jth_values as
+        select rpkm_row_numbers.gene_id, rpkm from rpkm_row_numbers, first_quartile_row_nums
+        where rpkm_row_numbers.row_num = first_quartile_row_nums.jth_row
+        and rpkm_row_numbers.gene_id = first_quartile_row_nums.gene_id;
+
+        create temp table third_quartile_jth_values as
+        select rpkm_row_numbers.gene_id, rpkm from rpkm_row_numbers, third_quartile_row_nums
+        where rpkm_row_numbers.row_num = third_quartile_row_nums.jth_row
+        and rpkm_row_numbers.gene_id = third_quartile_row_nums.gene_id;
+    """
+    )
+
+    # calculate the kiqr, given the rpkm quartile values. uses midpoint interpolation
+    conn.execute(
+        """
         create temp table quartiles as
-        select first_quartile.gene_id, first_quartile.q1, second_quartile.q2, third_quartile.q3
-        from first_quartile join second_quartile using (gene_id) join third_quartile using (gene_id);
-            """
+        select median_ith_values.gene_id,
+        (median_ith_values.rpkm + median_jth_values.rpkm)::float/2 as q2,
+        (first_quartile_ith_values.rpkm + first_quartile_jth_values.rpkm)::float/2 as q1,
+        (third_quartile_ith_values.rpkm + third_quartile_jth_values.rpkm)::float/2 as q3
+        from median_ith_values join median_jth_values using (gene_id)
+        join first_quartile_ith_values using (gene_id)
+        join first_quartile_jth_values using (gene_id)
+        join third_quartile_ith_values using (gene_id)
+        join third_quartile_jth_values using (gene_id);
+    """
+    )
 
     # create the temp table storing the successfully calculated iqrs
-    result += f"""
+    input_rpkm = f'{filtered_input_rpkms}.rpkm::float'
+    if log:
+        input_rpkm = f'case when {filtered_input_rpkms}.rpkm::float > 0 then log({filtered_input_rpkms}.rpkm::float) else log({minval}) end'
+
+    conn.execute(
+        f"""
         create temp table {iqrs} as
         select {filtered_input_rpkms}.mapped_gene_id,
         {filtered_input_rpkms}.unique_mapped_gene_id_pair,
         (
-            ({filtered_input_rpkms}.rpkm::float - quartiles.q2)
+            (({input_rpkm}) - quartiles.q2)
             /(quartiles.q3 - quartiles.q1)
         ) as kiqr
         from {filtered_input_rpkms}, quartiles
         where {filtered_input_rpkms}.mapped_gene_id = quartiles.gene_id
         and quartiles.q3 != quartiles.q1;
     """
+    )
 
     # add null values to the existing temp table for rpkms where the iqr couldn't be calculated
-    result += f"""
+    conn.execute(
+        f"""
         insert into {iqrs}
         select {filtered_input_rpkms}.unique_mapped_gene_id_pair, {filtered_input_rpkms}.mapped_gene_id, null
         from {filtered_input_rpkms}, quartiles
         where {filtered_input_rpkms}.mapped_gene_id = quartiles.gene_id
         and quartiles.q3 = quartiles.q1;
     """
+    )
 
-    return result
 
-
-def sql_to_calculate_percentiles(filtered_input_rpkms, matrix_id, percentiles, session_id):
+def calculate_percentiles(conn, filtered_input_rpkms, matrix_id, percentiles, session_id):
     """
     Generates sql to calculate percentiles.
 
@@ -153,7 +242,8 @@ def sql_to_calculate_percentiles(filtered_input_rpkms, matrix_id, percentiles, s
     # do all the rpkm comparisons, and mark which matrix values are equal to the input rpkm
     # and which are lower
     comparisons = f'vdbem_{session_id}_comparisons'
-    result = f"""
+    conn.execute(
+        f"""
         create temp table {comparisons} as
         select {filtered_input_rpkms}.unique_mapped_gene_id_pair, {filtered_input_rpkms}.mapped_gene_id,
         {filtered_input_rpkms}.rpkm::float = {matrix_coverage_values}.rpkm as matrix_rpkm_is_equal,
@@ -162,10 +252,12 @@ def sql_to_calculate_percentiles(filtered_input_rpkms, matrix_id, percentiles, s
         where {filtered_input_rpkms}.mapped_gene_id = {matrix_coverage_values}.gene_id
         and {matrix_coverage_values}.matrix_id = '{matrix_id}';
     """
+    )
 
     # count the equal values and the lower values
     comparison_counts = f'vdbem_{session_id}_comparison_counts'
-    result += f"""
+    conn.execute(
+        f"""
         create temp table {comparison_counts} as
         select unique_mapped_gene_id_pair,
         count(unique_mapped_gene_id_pair) as num_records,
@@ -173,9 +265,11 @@ def sql_to_calculate_percentiles(filtered_input_rpkms, matrix_id, percentiles, s
         sum(matrix_rpkm_is_lower::int) as num_lower
         from {comparisons} group by unique_mapped_gene_id_pair;
     """
+    )
 
     # do the percentile calculation, using the above counts
-    result += f"""
+    conn.execute(
+        f"""
         create temp table {percentiles} as
         select unique_mapped_gene_id_pair,
         (
@@ -184,12 +278,15 @@ def sql_to_calculate_percentiles(filtered_input_rpkms, matrix_id, percentiles, s
         )*100 as percentile
         from {comparison_counts};
     """
-
-    return result
+    )
 
 
 def main():
     args = get_args()
+    log = args.log
+    import pdb
+
+    pdb.set_trace()
 
     input_file = args.input_file
     matrix_id = args.matrix_id
@@ -259,29 +356,22 @@ def main():
     )
 
     iqrs = f'vdbem_{session_id}_iqrs'
-    conn.execute(
-        sql_to_calculate_iqrs(
-            filtered_input_rpkms=filtered_input_rpkms, matrix_id=matrix_id, iqrs=iqrs
-        )
+    calculate_iqrs(
+        conn=conn,
+        filtered_input_rpkms=filtered_input_rpkms,
+        matrix_id=matrix_id,
+        iqrs=iqrs,
+        log=log,
     )
 
     percentiles = f'vdbem_{session_id}_percentiles'
-    conn.execute(
-        sql_to_calculate_percentiles(
-            filtered_input_rpkms=filtered_input_rpkms,
-            matrix_id=matrix_id,
-            percentiles=percentiles,
-            session_id=session_id,
-        )
+    calculate_percentiles(
+        conn=conn,
+        filtered_input_rpkms=filtered_input_rpkms,
+        matrix_id=matrix_id,
+        percentiles=percentiles,
+        session_id=session_id,
     )
-
-    test = conn.execute(
-        f"select * from vdbem_{session_id}_comparisons where unique_mapped_gene_id_pair ='ENSG00000000003_TSPAN6|7105';"
-    ).fetchall()
-
-    import pdb
-
-    pdb.set_trace()
 
     output_list = conn.execute(
         f"""
@@ -309,8 +399,11 @@ def main():
             'kiqr',
         ],
     )
-    input_filename = Path(input_file).name
-    output_filename = f'output_for_{matrix_id}_{input_filename}'
+    input_filename = Path(input_file).stem
+    logstr = ''
+    if log:
+        logstr = f'_logtype_minvals'
+    output_filename = f'output_for_{matrix_id}_{input_filename}{logstr}.csv'
     output_df.to_csv(output_filename)
 
     print(f'output written to {output_filename}')
