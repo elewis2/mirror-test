@@ -12,7 +12,11 @@ from sqlalchemy import create_engine
 from vardb_schema.tools.connection_tools import get_url
 from vardb_schema.tools.parsers import get_parser, add_args
 from vardb_schema.tools.load_tools import full_name
-from vardb_schema.tables.expression_matrix_tables import ExpressionMatrices
+from vardb_schema.tables.expression_matrix_tables import (
+    ExpressionMatrices,
+    ExpressionMatrixLibraries,
+    ExpressionMatrixGenes,
+)
 
 # stores any persistent objects
 CONTEXT = {}
@@ -79,6 +83,24 @@ def get_matrices():
     conn = get_conn()
     matrix_names = conn.execute(f'select * from {full_name(ExpressionMatrices)};').fetchall()
     return jsonify_result(matrix_names)
+
+
+@app.route('/matrices/<string:matrix_id>/libraries', methods=['GET'])
+def get_libraries_for_matrix(matrix_id):
+    conn = get_conn()
+    libraries_for_matrix = conn.execute(
+        f"select * from {full_name(ExpressionMatrixLibraries)} where matrix_id = '{matrix_id}';"
+    ).fetchall()
+    return jsonify_result(libraries_for_matrix)
+
+
+@app.route('/matrices/<string:matrix_id>/genes', methods=['GET'])
+def get_genes_for_matrix(matrix_id):
+    conn = get_conn()
+    genes_for_matrix = conn.execute(
+        f"select * from {full_name(ExpressionMatrixGenes)} where matrix_id = '{matrix_id}';"
+    ).fetchall()
+    return jsonify_result(genes_for_matrix)
 
 
 if __name__ == '__main__':
