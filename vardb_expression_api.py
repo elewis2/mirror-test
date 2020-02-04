@@ -17,6 +17,7 @@ from vardb_schema.tables.expression_matrix_tables import (
     ExpressionMatrixLibraries,
     ExpressionMatrixGenes,
 )
+from vardb_schema.tables.metadata import Library
 
 # stores any persistent objects
 CONTEXT = {}
@@ -89,7 +90,10 @@ def get_matrices():
 def get_libraries_for_matrix(matrix_id):
     conn = get_conn()
     libraries_for_matrix = conn.execute(
-        f"select * from {full_name(ExpressionMatrixLibraries)} where matrix_id = '{matrix_id}';"
+        f"""select {full_name(Library)}.id, {full_name(Library)}.library_name
+        from {full_name(ExpressionMatrixLibraries)}, {full_name(Library)}
+        where matrix_id = '{matrix_id}'
+        and {full_name(ExpressionMatrixLibraries)}.library_id = {full_name(Library)}.id;"""
     ).fetchall()
     return jsonify_result(libraries_for_matrix)
 
@@ -98,7 +102,7 @@ def get_libraries_for_matrix(matrix_id):
 def get_genes_for_matrix(matrix_id):
     conn = get_conn()
     genes_for_matrix = conn.execute(
-        f"select * from {full_name(ExpressionMatrixGenes)} where matrix_id = '{matrix_id}';"
+        f"select gene_id from {full_name(ExpressionMatrixGenes)} where matrix_id = '{matrix_id}';"
     ).fetchall()
     return jsonify_result(genes_for_matrix)
 
