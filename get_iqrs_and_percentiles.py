@@ -2,11 +2,8 @@
 Calculates the iqrs and percentiles for an input list of rpkms compared to a specified matrix.
 
 Does not use log values.
-NB: ***This means that all rpkms in the matrix are used to produce the iqr and
-the percentiles, even those equal to 0.***
 
-To get the iqr, uses pre-calculated rpkm quartile values stored in vardb. So:
-    iqr(x) = (x - q2_rpkm)/q3_pkm - q1_rpkm)
+To get the quartiles, uses a formula equivalent to R's quantile type 7.
 
 Uses 'median' strategy to get the percentile. That is:
     num_lower = number of rpkms in the matrix that are lower than x
@@ -41,9 +38,6 @@ from vardb_schema.tables.gene_models import GeneCrossReference
 from vardb_schema.tools.load_tools import df_to_base_table, full_name
 
 
-minval = 0.001
-
-
 def get_args():
     """
     Gets the arg parser and adds the args needed.
@@ -70,13 +64,10 @@ def get_args():
     return parser.parse_args()
 
 
-def calculate_iqrs(conn, filtered_input_rpkms, matrix_id, iqrs, log):
+def calculate_iqrs(conn, filtered_input_rpkms, matrix_id, iqrs):
     """
     Generates sql to calculate iqrs. Adds rows with 'null' for iqr value if
     iqr can't be calculated due to divide-by-zero error.
-
-    Uses midpoint interpolation for quartile values that fall between two values in the set.
-    Does NOT use Tukey's hinges.
 
     Args:
         conn (sqlalchemy.Engine.connection): the connection to the db
@@ -84,14 +75,11 @@ def calculate_iqrs(conn, filtered_input_rpkms, matrix_id, iqrs, log):
             actually found in the matrix
         matrix_id (str): the id of the matrix, used to restrict search
         iqrs (str): the name of the temp table that will be created to store the iqrs
-        logtype(str): the log strategy to use to get the iqrs.
 
     Returns:
         (str): sql to generate the table containing the iqrs
     """
     rpkm_val = 'rpkm'
-    if log:
-        rpkm_val = f'case when rpkm > 0 then log(rpkm) else log({minval}) end as rpkm'
 
     # assign row numbers to the sorted rpkms
     conn.execute(
@@ -113,94 +101,113 @@ def calculate_iqrs(conn, filtered_input_rpkms, matrix_id, iqrs, log):
     """
     )
 
-    # determine the row numbers associated with the ith and jth rows on either side of each
-    # quartile value. if the quartile falls on a single element of the set, the ith and jth rows
-    # should be the same. does NOT use tukey's hinges
+    # get the median values
     conn.execute(
         f"""
-        create temp table median_quartile_row_nums as
-        select gene_id, total / 2 as ith_row,
-        case when mod(total, 2) = 0 then (total / 2) + 1
-        else total / 2 end as jth_row
+        create temp table median_vals as
+        select gene_id, median(rpkm) as rpkm from rpkm_row_numbers group by gene_id;
+    """
+    )
+
+    # determine the row numbers of the floor and ceiling values to use for each quartile
+    conn.execute(
+        f"""
+        create temp table first_quartile_row_nums as
+        select gene_id, floor(0.25*total + 0.75) as floor, ceil(0.25*total + 0.75) as ceil,
+        mod((0.25*total + 0.75), 1) as fraction
         from total_rpkms;
 
-        create temp table first_quartile_row_nums as
-        select gene_id, ith_row / 2 as ith_row,
-        case when mod(ith_row, 2) = 0 then (ith_row / 2) + 1
-        else ith_row / 2 end as jth_row
-        from median_quartile_row_nums;
-
         create temp table third_quartile_row_nums as
-        select gene_id, (ith_row / 2) + ith_row as ith_row,
-        case when mod(ith_row, 2) = 0 then (ith_row / 2) + ith_row
-        else (ith_row / 2) + ith_row end as jth_row
-        from median_quartile_row_nums;
+        select gene_id, floor(0.75*total + 0.25) as floor, ceil(0.75*total + .25) as ceil,
+        mod((0.75*total + 0.25), 1) as fraction
+        from total_rpkms;
     """
     )
 
-    # get the rpkms associated with the ith and jth row numbers, for each quartile
+    # get the rpkms associated with the floor and ceil row numbers, for each quartile
     conn.execute(
         f"""
-        create temp table median_ith_values as
-        select rpkm_row_numbers.gene_id, rpkm from rpkm_row_numbers, median_quartile_row_nums
-        where rpkm_row_numbers.row_num = median_quartile_row_nums.ith_row
-        and rpkm_row_numbers.gene_id = median_quartile_row_nums.gene_id;
-
-        create temp table first_quartile_ith_values as
+        create temp table first_quartile_floor_vals as
         select rpkm_row_numbers.gene_id, rpkm from rpkm_row_numbers, first_quartile_row_nums
-        where rpkm_row_numbers.row_num = first_quartile_row_nums.ith_row
+        where rpkm_row_numbers.row_num = first_quartile_row_nums.floor
         and rpkm_row_numbers.gene_id = first_quartile_row_nums.gene_id;
 
-        create temp table third_quartile_ith_values as
+        create temp table first_quartile_ceil_vals as
+        select rpkm_row_numbers.gene_id, rpkm from rpkm_row_numbers, first_quartile_row_nums
+        where rpkm_row_numbers.row_num = first_quartile_row_nums.ceil
+        and rpkm_row_numbers.gene_id = first_quartile_row_nums.gene_id;
+
+        create temp table third_quartile_floor_vals as
         select rpkm_row_numbers.gene_id, rpkm from rpkm_row_numbers, third_quartile_row_nums
-        where rpkm_row_numbers.row_num = third_quartile_row_nums.ith_row
+        where rpkm_row_numbers.row_num = third_quartile_row_nums.floor
         and rpkm_row_numbers.gene_id = third_quartile_row_nums.gene_id;
 
-        create temp table median_jth_values as
-        select rpkm_row_numbers.gene_id, rpkm from rpkm_row_numbers, median_quartile_row_nums
-        where rpkm_row_numbers.row_num = median_quartile_row_nums.jth_row
-        and rpkm_row_numbers.gene_id = median_quartile_row_nums.gene_id;
-
-        create temp table first_quartile_jth_values as
-        select rpkm_row_numbers.gene_id, rpkm from rpkm_row_numbers, first_quartile_row_nums
-        where rpkm_row_numbers.row_num = first_quartile_row_nums.jth_row
-        and rpkm_row_numbers.gene_id = first_quartile_row_nums.gene_id;
-
-        create temp table third_quartile_jth_values as
+        create temp table third_quartile_ceil_vals as
         select rpkm_row_numbers.gene_id, rpkm from rpkm_row_numbers, third_quartile_row_nums
-        where rpkm_row_numbers.row_num = third_quartile_row_nums.jth_row
+        where rpkm_row_numbers.row_num = third_quartile_row_nums.ceil
         and rpkm_row_numbers.gene_id = third_quartile_row_nums.gene_id;
     """
     )
 
-    # calculate the kiqr, given the rpkm quartile values. uses midpoint interpolation
+    # get the difference between the ceil and floor vals, for each quartile
+    conn.execute(
+        """
+        create temp table first_quartile_ceil_floor_distance as
+        select first_quartile_ceil_vals.gene_id,
+        first_quartile_ceil_vals.rpkm - first_quartile_floor_vals.rpkm as dist
+        from first_quartile_ceil_vals, first_quartile_floor_vals
+        where first_quartile_ceil_vals.gene_id = first_quartile_floor_vals.gene_id;
+
+        create temp table third_quartile_ceil_floor_distance as
+        select third_quartile_ceil_vals.gene_id,
+        third_quartile_ceil_vals.rpkm - third_quartile_floor_vals.rpkm as dist
+        from third_quartile_ceil_vals, third_quartile_floor_vals
+        where third_quartile_ceil_vals.gene_id = third_quartile_floor_vals.gene_id;
+    """
+    )
+
+    # get the fraction of the difference between the ceil and floors that should be added to the
+    # floor val, for each quartile
+    conn.execute(
+        """
+        create temp table first_quartile_fraction as
+        select first_quartile_ceil_floor_distance.gene_id,
+        first_quartile_ceil_floor_distance.dist*first_quartile_row_nums.fraction as fraction
+        from first_quartile_ceil_floor_distance, first_quartile_row_nums
+        where first_quartile_ceil_floor_distance.gene_id = first_quartile_row_nums.gene_id;
+
+        create temp table third_quartile_fraction as
+        select third_quartile_ceil_floor_distance.gene_id,
+        third_quartile_ceil_floor_distance.dist*third_quartile_row_nums.fraction as fraction
+        from third_quartile_ceil_floor_distance, third_quartile_row_nums
+        where third_quartile_ceil_floor_distance.gene_id = third_quartile_row_nums.gene_id;
+    """
+    )
+
+    # assemble the quartile and median values
     conn.execute(
         """
         create temp table quartiles as
-        select median_ith_values.gene_id,
-        (median_ith_values.rpkm + median_jth_values.rpkm)::float/2 as q2,
-        (first_quartile_ith_values.rpkm + first_quartile_jth_values.rpkm)::float/2 as q1,
-        (third_quartile_ith_values.rpkm + third_quartile_jth_values.rpkm)::float/2 as q3
-        from median_ith_values join median_jth_values using (gene_id)
-        join first_quartile_ith_values using (gene_id)
-        join first_quartile_jth_values using (gene_id)
-        join third_quartile_ith_values using (gene_id)
-        join third_quartile_jth_values using (gene_id);
+        select median_vals.gene_id, median_vals.rpkm as q2,
+        first_quartile_floor_vals.rpkm::float + first_quartile_fraction.fraction as q1,
+        third_quartile_floor_vals.rpkm::float + third_quartile_fraction.fraction as q3
+
+        from median_vals
+        join first_quartile_floor_vals using (gene_id)
+        join first_quartile_fraction using (gene_id)
+        join third_quartile_floor_vals using (gene_id)
+        join third_quartile_fraction using (gene_id);
     """
     )
 
-    # create the temp table storing the successfully calculated iqrs
-    input_rpkm = f'{filtered_input_rpkms}.rpkm::float'
-    if log:
-        input_rpkm = f'case when {filtered_input_rpkms}.rpkm::float > 0 then log({filtered_input_rpkms}.rpkm::float) else log({minval}) end'
-
+    # calculate the kiqrs
     conn.execute(
         f"""
         create temp table {iqrs} as
         select {filtered_input_rpkms}.mapped_gene_id,
         {filtered_input_rpkms}.unique_mapped_gene_id_pair,
         (
-            (({input_rpkm}) - quartiles.q2)
+            ({filtered_input_rpkms}.rpkm::float - quartiles.q2)
             /(quartiles.q3 - quartiles.q1)
         ) as kiqr
         from {filtered_input_rpkms}, quartiles
@@ -213,7 +220,8 @@ def calculate_iqrs(conn, filtered_input_rpkms, matrix_id, iqrs, log):
     conn.execute(
         f"""
         insert into {iqrs}
-        select {filtered_input_rpkms}.unique_mapped_gene_id_pair, {filtered_input_rpkms}.mapped_gene_id, null
+        select {filtered_input_rpkms}.unique_mapped_gene_id_pair,
+        {filtered_input_rpkms}.mapped_gene_id, null
         from {filtered_input_rpkms}, quartiles
         where {filtered_input_rpkms}.mapped_gene_id = quartiles.gene_id
         and quartiles.q3 = quartiles.q1;
@@ -284,9 +292,6 @@ def calculate_percentiles(conn, filtered_input_rpkms, matrix_id, percentiles, se
 def main():
     args = get_args()
     log = args.log
-    import pdb
-
-    pdb.set_trace()
 
     input_file = args.input_file
     matrix_id = args.matrix_id
@@ -357,11 +362,7 @@ def main():
 
     iqrs = f'vdbem_{session_id}_iqrs'
     calculate_iqrs(
-        conn=conn,
-        filtered_input_rpkms=filtered_input_rpkms,
-        matrix_id=matrix_id,
-        iqrs=iqrs,
-        log=log,
+        conn=conn, filtered_input_rpkms=filtered_input_rpkms, matrix_id=matrix_id, iqrs=iqrs
     )
 
     percentiles = f'vdbem_{session_id}_percentiles'
@@ -400,10 +401,7 @@ def main():
         ],
     )
     input_filename = Path(input_file).stem
-    logstr = ''
-    if log:
-        logstr = f'_logtype_minvals'
-    output_filename = f'output_for_{matrix_id}_{input_filename}{logstr}.csv'
+    output_filename = f'output_for_{matrix_id}_{input_filename}.csv'
     output_df.to_csv(output_filename)
 
     print(f'output written to {output_filename}')
