@@ -9,13 +9,14 @@ def main():
         'python3',
         '../get_kiqrs_and_percentiles.py',
         '--matrix-id',
-        'test_coadread_tumour_v9',
+        'test_tcga_names_v9',
         '--input-file',
         'v9_test_input.csv',
     ]
 
     subprocess.check_output(args=args)
-    output_path = 'output_for_test_coadread_tumour_v9_v9_test_input.csv'
+
+    output_path = 'output_for_test_tcga_names_v9_v9_test_input.csv'
     df = pd.read_csv(output_path)
     df = df.set_index('input_gene_id')
 
