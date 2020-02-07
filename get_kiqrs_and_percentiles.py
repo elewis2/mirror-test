@@ -19,7 +19,6 @@ Where more than one input gene name maps to a single gene name in the matrix, ea
 
  """
 
-import argparse
 import re
 import datetime
 from pathlib import Path
