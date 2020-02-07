@@ -78,124 +78,16 @@ def calculate_iqrs(conn, filtered_input_rpkms, matrix_id, iqrs):
     Returns:
         (str): sql to generate the table containing the iqrs
     """
-    rpkm_val = 'rpkm'
+    quartiles = f'{filtered_input_rpkms}_quartiles'
 
-    # assign row numbers to the sorted rpkms
+    # get median and calculate iqr from rpkm quartiles table
     conn.execute(
         f"""
-        create temp table rpkm_row_numbers as
-        select matrix_id, gene_id, {rpkm_val},
-        row_number() over(partition by gene_id order by rpkm) as row_num
-        from expression_matrices.expression_matrix_coverage_values
+        create temp table {quartiles} as select gene_id,
+        rpkm_q2 as median,
+        rpkm_q3 - rpkm_q1 as iqr
+        from {full_name(ExpressionMatrixRpkmQuartiles)}
         where matrix_id = '{matrix_id}';
-    """
-    )
-
-    # get the total number of rows
-    conn.execute(
-        f"""
-        create temp table total_rpkms as
-        select gene_id, count(gene_id) as total
-        from rpkm_row_numbers group by gene_id;
-    """
-    )
-
-    # get the median values
-    conn.execute(
-        f"""
-        create temp table median_vals as
-        select gene_id, median(rpkm) as rpkm from rpkm_row_numbers group by gene_id;
-    """
-    )
-
-    # determine the row numbers of the floor and ceiling values to use for each quartile
-    conn.execute(
-        f"""
-        create temp table first_quartile_row_nums as
-        select gene_id, floor(0.25*total + 0.75) as floor, ceil(0.25*total + 0.75) as ceil,
-        mod((0.25*total + 0.75), 1) as fraction
-        from total_rpkms;
-
-        create temp table third_quartile_row_nums as
-        select gene_id, floor(0.75*total + 0.25) as floor, ceil(0.75*total + .25) as ceil,
-        mod((0.75*total + 0.25), 1) as fraction
-        from total_rpkms;
-    """
-    )
-
-    # get the rpkms associated with the floor and ceil row numbers, for each quartile
-    conn.execute(
-        f"""
-        create temp table first_quartile_floor_vals as
-        select rpkm_row_numbers.gene_id, rpkm from rpkm_row_numbers, first_quartile_row_nums
-        where rpkm_row_numbers.row_num = first_quartile_row_nums.floor
-        and rpkm_row_numbers.gene_id = first_quartile_row_nums.gene_id;
-
-        create temp table first_quartile_ceil_vals as
-        select rpkm_row_numbers.gene_id, rpkm from rpkm_row_numbers, first_quartile_row_nums
-        where rpkm_row_numbers.row_num = first_quartile_row_nums.ceil
-        and rpkm_row_numbers.gene_id = first_quartile_row_nums.gene_id;
-
-        create temp table third_quartile_floor_vals as
-        select rpkm_row_numbers.gene_id, rpkm from rpkm_row_numbers, third_quartile_row_nums
-        where rpkm_row_numbers.row_num = third_quartile_row_nums.floor
-        and rpkm_row_numbers.gene_id = third_quartile_row_nums.gene_id;
-
-        create temp table third_quartile_ceil_vals as
-        select rpkm_row_numbers.gene_id, rpkm from rpkm_row_numbers, third_quartile_row_nums
-        where rpkm_row_numbers.row_num = third_quartile_row_nums.ceil
-        and rpkm_row_numbers.gene_id = third_quartile_row_nums.gene_id;
-    """
-    )
-
-    # get the difference between the ceil and floor vals, for each quartile
-    conn.execute(
-        """
-        create temp table first_quartile_ceil_floor_distance as
-        select first_quartile_ceil_vals.gene_id,
-        first_quartile_ceil_vals.rpkm - first_quartile_floor_vals.rpkm as dist
-        from first_quartile_ceil_vals, first_quartile_floor_vals
-        where first_quartile_ceil_vals.gene_id = first_quartile_floor_vals.gene_id;
-
-        create temp table third_quartile_ceil_floor_distance as
-        select third_quartile_ceil_vals.gene_id,
-        third_quartile_ceil_vals.rpkm - third_quartile_floor_vals.rpkm as dist
-        from third_quartile_ceil_vals, third_quartile_floor_vals
-        where third_quartile_ceil_vals.gene_id = third_quartile_floor_vals.gene_id;
-    """
-    )
-
-    # get the fraction of the difference between the ceil and floors that should be added to the
-    # floor val, for each quartile
-    conn.execute(
-        """
-        create temp table first_quartile_fraction as
-        select first_quartile_ceil_floor_distance.gene_id,
-        first_quartile_ceil_floor_distance.dist*first_quartile_row_nums.fraction as fraction
-        from first_quartile_ceil_floor_distance, first_quartile_row_nums
-        where first_quartile_ceil_floor_distance.gene_id = first_quartile_row_nums.gene_id;
-
-        create temp table third_quartile_fraction as
-        select third_quartile_ceil_floor_distance.gene_id,
-        third_quartile_ceil_floor_distance.dist*third_quartile_row_nums.fraction as fraction
-        from third_quartile_ceil_floor_distance, third_quartile_row_nums
-        where third_quartile_ceil_floor_distance.gene_id = third_quartile_row_nums.gene_id;
-    """
-    )
-
-    # assemble the quartile and median values
-    conn.execute(
-        """
-        create temp table quartiles as
-        select median_vals.gene_id, median_vals.rpkm as q2,
-        first_quartile_floor_vals.rpkm::float + first_quartile_fraction.fraction as q1,
-        third_quartile_floor_vals.rpkm::float + third_quartile_fraction.fraction as q3
-
-        from median_vals
-        join first_quartile_floor_vals using (gene_id)
-        join first_quartile_fraction using (gene_id)
-        join third_quartile_floor_vals using (gene_id)
-        join third_quartile_fraction using (gene_id);
     """
     )
 
@@ -206,24 +98,23 @@ def calculate_iqrs(conn, filtered_input_rpkms, matrix_id, iqrs):
         select {filtered_input_rpkms}.mapped_gene_id,
         {filtered_input_rpkms}.unique_mapped_gene_id_pair,
         (
-            ({filtered_input_rpkms}.rpkm::float - quartiles.q2)
-            /(quartiles.q3 - quartiles.q1)
+            ({filtered_input_rpkms}.rpkm::float - {quartiles}.median)/{quartiles}.iqr
         ) as kiqr
-        from {filtered_input_rpkms}, quartiles
-        where {filtered_input_rpkms}.mapped_gene_id = quartiles.gene_id
-        and quartiles.q3 != quartiles.q1;
+        from {filtered_input_rpkms}, {quartiles}
+        where {filtered_input_rpkms}.mapped_gene_id = {quartiles}.gene_id
+        and {quartiles}.iqr != 0;
     """
     )
 
-    # add null values to the existing temp table for rpkms where the iqr couldn't be calculated
+    # add null values to the existing temp table for genes where the iqr couldn't be calculated
     conn.execute(
         f"""
         insert into {iqrs}
         select {filtered_input_rpkms}.unique_mapped_gene_id_pair,
         {filtered_input_rpkms}.mapped_gene_id, null
-        from {filtered_input_rpkms}, quartiles
-        where {filtered_input_rpkms}.mapped_gene_id = quartiles.gene_id
-        and quartiles.q3 = quartiles.q1;
+        from {filtered_input_rpkms}, {quartiles}
+        where {filtered_input_rpkms}.mapped_gene_id = {quartiles}.gene_id
+        and {quartiles}.iqr = 0;
     """
     )
 
