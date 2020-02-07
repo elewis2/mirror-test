@@ -291,7 +291,6 @@ def calculate_percentiles(conn, filtered_input_rpkms, matrix_id, percentiles, se
 
 def main():
     args = get_args()
-    log = args.log
 
     input_file = args.input_file
     matrix_id = args.matrix_id
