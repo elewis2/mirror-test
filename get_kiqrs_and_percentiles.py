@@ -63,7 +63,7 @@ def get_args():
     return parser.parse_args()
 
 
-def calculate_iqrs(conn, filtered_input_rpkms, matrix_id, iqrs):
+def calculate_kiqrs(conn, filtered_input_rpkms, matrix_id, kiqrs):
     """
     Generates sql to calculate iqrs. Adds rows with 'null' for iqr value if
     iqr can't be calculated due to divide-by-zero error.
@@ -73,10 +73,10 @@ def calculate_iqrs(conn, filtered_input_rpkms, matrix_id, iqrs):
         filtered_input_rpkms (str): the name of the table containing the input rpkms for the genes
             actually found in the matrix
         matrix_id (str): the id of the matrix, used to restrict search
-        iqrs (str): the name of the temp table that will be created to store the iqrs
+        kiqrs (str): the name of the temp table that will be created to store the iqrs
 
     Returns:
-        (str): sql to generate the table containing the iqrs
+        (str): sql to generate the table containing the kiqrs
     """
     quartiles = f'{filtered_input_rpkms}_quartiles'
 
@@ -94,7 +94,7 @@ def calculate_iqrs(conn, filtered_input_rpkms, matrix_id, iqrs):
     # calculate the kiqrs
     conn.execute(
         f"""
-        create temp table {iqrs} as
+        create temp table {kiqrs} as
         select {filtered_input_rpkms}.mapped_gene_id,
         {filtered_input_rpkms}.unique_mapped_gene_id_pair,
         (
@@ -109,7 +109,7 @@ def calculate_iqrs(conn, filtered_input_rpkms, matrix_id, iqrs):
     # add null values to the existing temp table for genes where the iqr couldn't be calculated
     conn.execute(
         f"""
-        insert into {iqrs}
+        insert into {kiqrs}
         select {filtered_input_rpkms}.unique_mapped_gene_id_pair,
         {filtered_input_rpkms}.mapped_gene_id, null
         from {filtered_input_rpkms}, {quartiles}
@@ -179,20 +179,7 @@ def calculate_percentiles(conn, filtered_input_rpkms, matrix_id, percentiles, se
     )
 
 
-def main():
-    args = get_args()
-
-    input_file = args.input_file
-    matrix_id = args.matrix_id
-    session_id = re.sub(r'[\s:.-]+', '_', str(datetime.datetime.now()))
-
-    tr_url = get_url(args, test_refactor=True)
-    tr_engine = create_engine(tr_url, echo=args.echo)
-    conn = tr_engine.connect()
-
-    print('----------------------------')
-    print(f"""input file path: {input_file} \nmatrix id: {matrix_id}""")
-
+def do_calculations(conn, session_id, matrix_id, input_file, hdfs_dir, scratch_dir):
     df = pd.read_csv(input_file)
 
     # don't use genes that appear multiple times in the input
@@ -204,11 +191,7 @@ def main():
     raw_input_table = f'vdbem_{session_id}_input'
     conn.execute(f'drop table if exists {raw_input_table};')
     df_to_base_table(
-        tablename=raw_input_table,
-        hdfs_dir=args.hdfs_dir,
-        scratch_dir=args.scratch_dir,
-        conn=conn,
-        df=df,
+        tablename=raw_input_table, hdfs_dir=hdfs_dir, scratch_dir=scratch_dir, conn=conn, df=df
     )
 
     # get the names used in the tcga data corresponding to the ens names in the input file.
@@ -249,9 +232,9 @@ def main():
     """
     )
 
-    iqrs = f'vdbem_{session_id}_iqrs'
-    calculate_iqrs(
-        conn=conn, filtered_input_rpkms=filtered_input_rpkms, matrix_id=matrix_id, iqrs=iqrs
+    kiqrs = f'vdbem_{session_id}_kiqrs'
+    calculate_kiqrs(
+        conn=conn, filtered_input_rpkms=filtered_input_rpkms, matrix_id=matrix_id, kiqrs=kiqrs
     )
 
     percentiles = f'vdbem_{session_id}_percentiles'
@@ -271,9 +254,9 @@ def main():
         {mapped_gene_ids}.unique_mapped_gene_id_pair,
         {mapped_gene_ids}.rpkm,
         {percentiles}.percentile,
-        {iqrs}.kiqr
-        from {mapped_gene_ids}, {iqrs}, {percentiles}
-        where {mapped_gene_ids}.unique_mapped_gene_id_pair = {iqrs}.unique_mapped_gene_id_pair
+        {kiqrs}.kiqr
+        from {mapped_gene_ids}, {kiqrs}, {percentiles}
+        where {mapped_gene_ids}.unique_mapped_gene_id_pair = {kiqrs}.unique_mapped_gene_id_pair
         and {mapped_gene_ids}.unique_mapped_gene_id_pair = {percentiles}.unique_mapped_gene_id_pair
         order by {mapped_gene_ids}.unique_mapped_gene_id_pair;
     """
@@ -289,6 +272,27 @@ def main():
             'kiqr',
         ],
     )
+    conn.execute(f'drop table {raw_input_table};')
+    return output_df
+
+
+def main():
+    args = get_args()
+
+    input_file = args.input_file
+    matrix_id = args.matrix_id
+    session_id = re.sub(r'[\s:.-]+', '_', str(datetime.datetime.now()))
+
+    tr_url = get_url(args, test_refactor=True)
+    tr_engine = create_engine(tr_url, echo=args.echo)
+    conn = tr_engine.connect()
+    print('----------------------------')
+    print(f"""input file path: {input_file} \nmatrix id: {matrix_id}""")
+
+    output_df = do_calculations(
+        conn, session_id, matrix_id, input_file, args.hdfs_dir, args.scratch_dir
+    )
+
     input_filename = Path(input_file).stem
     output_filename = f'output_for_{matrix_id}_{input_filename}.csv'
     output_df.to_csv(output_filename)
@@ -296,7 +300,6 @@ def main():
     print(f'output written to {output_filename}')
     print('----------------------------')
 
-    conn.execute(f'drop table {raw_input_table};')
 
-
-main()
+if __name__ == '__main__':
+    main()
