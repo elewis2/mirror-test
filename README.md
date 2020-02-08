@@ -94,3 +94,14 @@ Steps:
 - [Running the flask app](#running-the-flask-app)
 
 This is a microservice that provides an interface with the vardb_schema expression data.
+
+
+## Running test_kiqrs_and_percentiles.py
+
+You must be connected to gateway to run this script, and you must cd into the tests directory.
+
+The script generates two files, both in the tests directory:
+- an output file from running get_kiqrs_and_percentiles.py
+- an output file from comparing the above output file with the target results stored in target_results.tsv
+
+The script reports what the average discrepancy is between the actual and expected results and the number of genes for which there are major deviations from the expected results. More detailed information can be found by loading test_output.csv into pandas for direct inspection.
