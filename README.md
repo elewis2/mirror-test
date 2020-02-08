@@ -3,7 +3,9 @@
 
 - [Prerequisites](#prerequisites)
 - [Running the flask app](#running-the-flask-app)
-- [How to use get_iqrs_and_percentiles.py](#how-to-use-get-iqrs-and-percentiles.py)
+- [How to use get_kiqrs_and_percentiles.py](#how-to-use-get-kiqrs-and-percentiles.py)
+- [Running test_kiqrs_and_percentiles.py](#running-test-kiqrs-and-percentiles.py)
+
 
 ## Prerequisites
 
@@ -37,7 +39,7 @@ Currently the flask app provides only the endpoint matrix_ids, which is a list o
 in vardb.
 
 
-## How to use get_iqrs_and_percentiles.py
+## How to use get_kiqrs_and_percentiles.py
 
 This script produces the iqrs and percentiles for a list of genes and rpkms, compared to an
 expression matrix in vardb.
@@ -87,13 +89,7 @@ Steps:
 
 4. Run the script:
 
-> python3 get_iqrs_and_percentiles.py --matrix-id test_coadread_v9 --input-file /home/test_pog_rpkms.csv
-# VarDB Expression Microservice
-
-- [Prerequisites](#prerequisites)
-- [Running the flask app](#running-the-flask-app)
-
-This is a microservice that provides an interface with the vardb_schema expression data.
+> python3 get_kiqrs_and_percentiles.py --matrix-id test_coadread_v9 --input-file /home/test_pog_rpkms.csv
 
 
 ## Running test_kiqrs_and_percentiles.py
