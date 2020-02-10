@@ -3,10 +3,8 @@ from setuptools import setup
 
 INSTALL_REQS = ['flask==1.1.1', 'vardb_schema>=0.2.0', 'argparse-env==0.1.0']
 
-# Dependencies required only for running tests
 TEST_REQS = ['pytest', 'pytest-cov']
 
-# Dependencies required for deploying to an index server
 DEPLOYMENT_REQS = ['twine', 'wheel', 'm2r']
 
 DEVELOPMENT_REQS = ['black', 'flake8']
