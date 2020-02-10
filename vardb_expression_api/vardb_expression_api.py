@@ -90,7 +90,7 @@ def get_matrices():
 def get_libraries_for_matrix(matrix_id):
     conn = get_conn()
     libraries_for_matrix = conn.execute(
-        f"""select {full_name(Library)}.id, {full_name(Library)}.library_name
+        f"""select distinct {full_name(Library)}.id, {full_name(Library)}.library_name
         from {full_name(ExpressionMatrixLibraries)}, {full_name(Library)}
         where matrix_id = '{matrix_id}'
         and {full_name(ExpressionMatrixLibraries)}.library_id = {full_name(Library)}.id;"""
@@ -105,6 +105,33 @@ def get_genes_for_matrix(matrix_id):
         f"select gene_id from {full_name(ExpressionMatrixGenes)} where matrix_id = '{matrix_id}';"
     ).fetchall()
     return jsonify_result(genes_for_matrix)
+
+
+@app.route('/test', methods=['GET'])
+def test_get():
+    return 'test'
+
+
+def get_test_app():
+    flask_arg_parser = get_parser('parser for flask args')
+    flask_arg_parser.add_argument('--flask-port', help='The port for flask', default='5001')
+    flask_arg_parser.add_argument(
+        '--hostname', help='The host for flask', env=True, required=True, action=Action
+    )
+    flask_arg_parser.add_argument(
+        '--flask-env', help='The set of env vars to run flask', default='development'
+    )
+    flask_args, unknown = flask_arg_parser.parse_known_args()
+
+    app.config.from_mapping(
+        SECRET_KEY='dev', FLASK_ENV=flask_args.flask_env, FLASK_APP='vardb_expression_api'
+    )
+    app.add_url_rule('/', 'matrices', get_matrices)
+    app.logger.info(f'will run on host: {flask_args.hostname} port: {flask_args.flask_port}')
+
+    set_conn()
+    app.run(host=flask_args.hostname, port=flask_args.flask_port)
+    return app
 
 
 if __name__ == '__main__':
