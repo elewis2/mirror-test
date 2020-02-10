@@ -7,7 +7,7 @@ import os
 import json
 from argparse_env import Action
 
-from flask import Flask, jsonify
+from flask import Flask, jsonify, abort
 from sqlalchemy import create_engine
 from vardb_schema.tools.connection_tools import get_url
 from vardb_schema.tools.parsers import get_parser, add_args
@@ -73,6 +73,23 @@ def get_conn():
     return CONTEXT['conn']
 
 
+def verify_matrix_id(matrix_id, conn):
+    matrix_id_found = conn.execute(
+        f"""
+        select '{matrix_id}' in (
+            select matrices.id from {full_name(ExpressionMatrices)} as matrices, (
+                select *, row_number() over(partition by id order by entry_date desc)
+                from {full_name(ExpressionMatrices)}
+            ) as matrices_sorted_by_date
+            where matrices.id = matrices_sorted_by_date.id
+            and matrices_sorted_by_date.row_number = 1
+            and matrices_sorted_by_date.deleted = False
+        );
+    """
+    ).fetchall()[0][0]
+    return matrix_id_found
+
+
 @app.route('/matrices', methods=['GET'])
 def get_matrices():
     """
@@ -89,22 +106,30 @@ def get_matrices():
 @app.route('/matrices/<string:matrix_id>/libraries', methods=['GET'])
 def get_libraries_for_matrix(matrix_id):
     conn = get_conn()
-    libraries_for_matrix = conn.execute(
-        f"""select distinct {full_name(Library)}.id, {full_name(Library)}.library_name
-        from {full_name(ExpressionMatrixLibraries)}, {full_name(Library)}
-        where matrix_id = '{matrix_id}'
-        and {full_name(ExpressionMatrixLibraries)}.library_id = {full_name(Library)}.id;"""
-    ).fetchall()
-    return jsonify_result(libraries_for_matrix)
+    matrix_id_found = verify_matrix_id(matrix_id, conn)
+    if matrix_id_found:
+        libraries_for_matrix = conn.execute(
+            f"""select distinct {full_name(Library)}.id, {full_name(Library)}.library_name
+            from {full_name(ExpressionMatrixLibraries)}, {full_name(Library)}
+            where matrix_id = '{matrix_id}'
+            and {full_name(ExpressionMatrixLibraries)}.library_id = {full_name(Library)}.id;"""
+        ).fetchall()
+        return jsonify_result(libraries_for_matrix)
+    else:
+        abort(404, description='matrix id not found')
 
 
 @app.route('/matrices/<string:matrix_id>/genes', methods=['GET'])
 def get_genes_for_matrix(matrix_id):
     conn = get_conn()
-    genes_for_matrix = conn.execute(
-        f"select gene_id from {full_name(ExpressionMatrixGenes)} where matrix_id = '{matrix_id}';"
-    ).fetchall()
-    return jsonify_result(genes_for_matrix)
+    matrix_id_found = verify_matrix_id(matrix_id, conn)
+    if matrix_id_found:
+        genes_for_matrix = conn.execute(
+            f"select gene_id from {full_name(ExpressionMatrixGenes)} where matrix_id = '{matrix_id}';"
+        ).fetchall()
+        return jsonify_result(genes_for_matrix)
+    else:
+        abort(404, description='matrix id not found')
 
 
 if __name__ == '__main__':
