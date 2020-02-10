@@ -1,12 +1,13 @@
 import os
 import pytest
-
+import timeit
 import vardb_expression_api.vardb_expression_api as vdbe_api
 
 # from vardb_expression_api import get_test_app
 import flask
 
 TEST_MATRIX_ID = 'test_coadread_tumour_v9'
+FAKE_TEST_MATRIX_ID = 'not_real_matrix_id'
 
 
 @pytest.fixture
@@ -17,12 +18,51 @@ def client():
 
 
 class TestLibraries:
+    def test_library_result_status_code(self, client):
+        result = client.get(f'/matrices/{TEST_MATRIX_ID}/libraries')
+        assert result.status_code == 200
+
     def test_library_result_count(self, client):
         library_json = client.get(f'/matrices/{TEST_MATRIX_ID}/libraries').get_json()
         assert len(library_json['result']) == 386
+
+    def test_library_check_keys(self, client):
+        library_json = client.get(f'/matrices/{TEST_MATRIX_ID}/libraries').get_json()
+        keys = library_json['result'][0].keys()
+        assert keys.__len__() == 2
+        assert keys.__contains__('id')
+        assert keys.__contains__('library_name')
+
+    def test_library_result_count_for_fake_id(self, client):
+        library_json = client.get(f'/matrices/{FAKE_TEST_MATRIX_ID}/libraries').get_json()
+        assert len(library_json['result']) == 0
+
+    def test_library_run_time(self, client):
+        start = timeit.default_timer()
+        library_json = client.get(f'/matrices/{TEST_MATRIX_ID}/libraries').get_json()
+        stop = timeit.default_timer()
+        duration = stop - start
+        assert duration < 1
 
 
 class TestGenes:
     def test_gene_result_count(self, client):
         gene_json = client.get(f'/matrices/{TEST_MATRIX_ID}/genes').get_json()
         assert len(gene_json['result']) == 18373
+
+    def test_gene_run_time(self, client):
+        start = timeit.default_timer()
+        gene_json = client.get(f'/matrices/{TEST_MATRIX_ID}/genes').get_json()
+        stop = timeit.default_timer()
+        duration = stop - start
+        assert duration < 1
+
+    def test_gene_result_status_code(self, client):
+        gene_result = client.get(f'/matrices/{TEST_MATRIX_ID}/genes')
+        assert gene_result.status_code == 200
+
+    def test_gene_result_check_keys(self, client):
+        gene_json = client.get(f'/matrices/{TEST_MATRIX_ID}/genes').get_json()
+        keys = gene_json['result'][0].keys()
+        assert keys.__len__() == 1
+        assert keys.__contains__('gene_id')
