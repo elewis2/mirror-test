@@ -54,12 +54,6 @@ def get_args():
         help='The complete pathway to the input file. See README for format requirements.',
         required=True,
     )
-    parser.add_argument(
-        '--log',
-        help='The log setting to use. Default is None. Other possible values are reg and minvals.',
-        required=False,
-        action='store_true',
-    )
     return parser.parse_args()
 
 
@@ -179,20 +173,8 @@ def calculate_percentiles(conn, filtered_input_rpkms, matrix_id, percentiles, se
     )
 
 
-def do_calculations(conn, session_id, matrix_id, input_file, hdfs_dir, scratch_dir):
-    df = pd.read_csv(input_file)
-
-    # don't use genes that appear multiple times in the input
-    # (due to eg bad gene model conversion strategy)
-    df['count'] = df.groupby(['gene_id'])['gene_id'].transform('count')
-    df = df[df['count'] == 1]
-    df = df[['gene_id', 'rpkm']].copy()
-
-    raw_input_table = f'vdbem_{session_id}_input'
-    conn.execute(f'drop table if exists {raw_input_table};')
-    df_to_base_table(
-        tablename=raw_input_table, hdfs_dir=hdfs_dir, scratch_dir=scratch_dir, conn=conn, df=df
-    )
+# TODO: test case where there is a matching gene id but it is not found in the coverage data
+def do_calculations(conn, session_id, matrix_id, raw_input_table):
 
     # get the names used in the tcga data corresponding to the ens names in the input file.
     # the field 'unique_mapped_gene_id_pair' is the string combo of the ids of the from-gene and the to-gene.
@@ -214,6 +196,16 @@ def do_calculations(conn, session_id, matrix_id, input_file, hdfs_dir, scratch_d
                 from {full_name(GeneCrossReference)}
             ) as gene_list
         where {raw_input_table}.gene_id = gene_list.from_gene_id;
+    """
+    )
+    # possible changes:
+    conn.execute(
+        f"""
+        insert into {mapped_gene_ids}
+        select {raw_input_table}.gene_id as input_gene_id,
+        'no mapped gene id found' as mapped_gene_id
+        from {raw_input_table}
+        where {raw_input_table}.gene_id not in (select input_gene_id from {mapped_gene_ids});
     """
     )
 
@@ -246,8 +238,10 @@ def do_calculations(conn, session_id, matrix_id, input_file, hdfs_dir, scratch_d
         session_id=session_id,
     )
 
-    output_list = conn.execute(
+    output_data = f'vdbem_output_{session_id}_{matrix_id}'
+    conn.execute(
         f"""
+        create temp table {output_data} as
         select
         {mapped_gene_ids}.input_gene_id,
         {mapped_gene_ids}.mapped_gene_id,
@@ -257,10 +251,55 @@ def do_calculations(conn, session_id, matrix_id, input_file, hdfs_dir, scratch_d
         {kiqrs}.kiqr
         from {mapped_gene_ids}, {kiqrs}, {percentiles}
         where {mapped_gene_ids}.unique_mapped_gene_id_pair = {kiqrs}.unique_mapped_gene_id_pair
-        and {mapped_gene_ids}.unique_mapped_gene_id_pair = {percentiles}.unique_mapped_gene_id_pair
-        order by {mapped_gene_ids}.unique_mapped_gene_id_pair;
+        and {mapped_gene_ids}.unique_mapped_gene_id_pair = {percentiles}.unique_mapped_gene_id_pair;
+    """
+    )
+
+    conn.execute(
+        f"""
+        insert into {output_data}
+        select {mapped_gene_ids}.input_gene_id, {mapped_gene_ids}.mapped_gene_id
+        from {mapped_gene_ids}
+        where {mapped_gene_ids}.mapped_gene_id = 'no mapped gene id found';
+    """
+    )
+
+    # possible changes:
+    conn.execute(
+        f"""
+        insert into {output_data}
+        select {mapped_gene_ids}.input_gene_id,
+        {mapped_gene_ids}.mapped_gene_id,
+        'no coverage data in this matrix' as unique_mapped_gene_id_pair
+        from {mapped_gene_ids}
+        where {mapped_gene_ids}.unique_mapped_gene_id_pair not in
+            (select unique_mapped_gene_id_pair
+            from {filtered_input_rpkms});
+    """
+    )
+
+    output_list = conn.execute(
+        f"""
+        select * from {output_data} order by {output_data}.unique_mapped_gene_id_pair;
     """
     ).fetchall()
+    return output_list
+
+
+def handle_dataframe(conn, session_id, matrix_id, df, hdfs_dir, scratch_dir):
+    # don't use genes that appear multiple times in the input
+    # (due to eg bad gene model conversion strategy)
+    df['count'] = df.groupby(['gene_id'])['gene_id'].transform('count')
+    df = df[df['count'] == 1]
+    df = df[['gene_id', 'rpkm']].copy()
+
+    raw_input_table = f'vdbem_{session_id}_{matrix_id}_input'
+    conn.execute(f'drop table if exists {raw_input_table};')
+    df_to_base_table(
+        tablename=raw_input_table, hdfs_dir=hdfs_dir, scratch_dir=scratch_dir, conn=conn, df=df
+    )
+
+    output_list = do_calculations(conn, session_id, matrix_id, raw_input_table)
     output_df = pd.DataFrame(
         output_list,
         columns=[
@@ -289,9 +328,8 @@ def main():
     print('----------------------------')
     print(f"""input file path: {input_file} \nmatrix id: {matrix_id}""")
 
-    output_df = do_calculations(
-        conn, session_id, matrix_id, input_file, args.hdfs_dir, args.scratch_dir
-    )
+    df = pd.read_csv(input_file)
+    output_df = handle_dataframe(conn, session_id, matrix_id, df, args.hdfs_dir, args.scratch_dir)
 
     input_filename = Path(input_file).stem
     output_filename = f'output_for_{matrix_id}_{input_filename}.csv'
