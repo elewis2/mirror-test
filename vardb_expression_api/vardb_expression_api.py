@@ -19,10 +19,14 @@ from vardb_schema.tables.expression_matrix_tables import (
 )
 from vardb_schema.tables.metadata import Library
 
+
+from vardb_expression_api import expression_calculations
+
 # stores any persistent objects
 CONTEXT = {}
 
 app = Flask(__name__)
+app.register_blueprint(expression_calculations.bp)
 
 
 def jsonify_result(result_list):
@@ -73,7 +77,29 @@ def get_conn():
     return CONTEXT['conn']
 
 
-def verify_matrix_id(matrix_id, conn):
+def close_conn(conn):
+    """
+    Closes the supplied connection and removes it from the context. This forces the deletion
+    of any temp tables.
+    """
+    conn.close()
+    CONTEXT['conn'] = None
+
+
+class Conn:
+    def __init__(self):
+        self.conn = get_conn()
+
+    def __enter__(self):
+        return self.conn
+
+    def __exit__(self, type, value, traceback):
+        close_conn(self.conn)
+        if type is not None or value is not None or traceback is not None:
+            raise Exception(type, value, traceback)
+
+
+def verify_matrix_id(conn, matrix_id):
     matrix_id_found = conn.execute(
         f"""
         select '{matrix_id}' in (
@@ -106,7 +132,7 @@ def get_matrices():
 @app.route('/matrices/<string:matrix_id>/libraries', methods=['GET'])
 def get_libraries_for_matrix(matrix_id):
     conn = get_conn()
-    matrix_id_found = verify_matrix_id(matrix_id, conn)
+    matrix_id_found = verify_matrix_id(conn, matrix_id)
     if matrix_id_found:
         libraries_for_matrix = conn.execute(
             f"""select distinct {full_name(Library)}.id, {full_name(Library)}.library_name
@@ -122,7 +148,7 @@ def get_libraries_for_matrix(matrix_id):
 @app.route('/matrices/<string:matrix_id>/genes', methods=['GET'])
 def get_genes_for_matrix(matrix_id):
     conn = get_conn()
-    matrix_id_found = verify_matrix_id(matrix_id, conn)
+    matrix_id_found = verify_matrix_id(conn, matrix_id)
     if matrix_id_found:
         genes_for_matrix = conn.execute(
             f"select gene_id from {full_name(ExpressionMatrixGenes)} where matrix_id = '{matrix_id}';"
