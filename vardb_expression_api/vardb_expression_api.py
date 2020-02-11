@@ -74,6 +74,16 @@ def get_conn():
 
 
 def verify_matrix_id(matrix_id, conn):
+    """
+    Checks that the matrix id is in the database.
+
+    Args:
+        matrix_id (str): the id to check for
+        conn (sqlalchemy.engine.Connection): the connection to the db
+
+    Returns:
+        matrix_id_found (bool): True if the matrix id is found
+     """
     matrix_id_found = conn.execute(
         f"""
         select '{matrix_id}' in (
@@ -105,6 +115,16 @@ def get_matrices():
 
 @app.route('/matrices/<string:matrix_id>/libraries', methods=['GET'])
 def get_libraries_for_matrix(matrix_id):
+    """
+    Gets the list of libraries in the matrix with the specified id.
+
+    Args:
+        matrix_id(str): the id of the matrix to get the libraries of
+
+    Returns:
+        (json): a list of ids and names for the libraries in the matrix
+
+     """
     conn = get_conn()
     matrix_id_found = verify_matrix_id(matrix_id, conn)
     if matrix_id_found:
@@ -121,6 +141,15 @@ def get_libraries_for_matrix(matrix_id):
 
 @app.route('/matrices/<string:matrix_id>/genes', methods=['GET'])
 def get_genes_for_matrix(matrix_id):
+    """
+    Gets the list of genes in the matrix with the specified id.
+
+    Args:
+        matrix_id(str): the id of the matrix to get the list of genes for
+
+    Returns:
+        (json): the list of genes in the matrix
+    """
     conn = get_conn()
     matrix_id_found = verify_matrix_id(matrix_id, conn)
     if matrix_id_found:

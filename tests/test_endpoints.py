@@ -13,17 +13,18 @@ FAKE_TEST_MATRIX_ID = 'not_real_matrix_id'
 
 @pytest.fixture
 def client():
+    """ Provides access to the app """
     vdbe_api.app.config['TESTING'] = True
     with vdbe_api.app.test_client() as client:
         yield client
 
 
 class TestLibraries:
-    def test_library_result_status_code(self, client):
+    def test_library_result_status_code_for_success(self, client):
         result = client.get(f'/matrices/{TEST_MATRIX_ID}/libraries')
         assert result.status_code == 200
 
-    def test_library_result_count_for_fake_id(self, client):
+    def test_library_result_count_for_failure(self, client):
         result = client.get(f'/matrices/{FAKE_TEST_MATRIX_ID}/libraries')
         assert result.status_code == 404
 
@@ -47,11 +48,11 @@ class TestLibraries:
 
 
 class TestGenes:
-    def test_gene_result_status_code(self, client):
+    def test_gene_result_status_code_for_success(self, client):
         gene_result = client.get(f'/matrices/{TEST_MATRIX_ID}/genes')
         assert gene_result.status_code == 200
 
-    def test_gene_result_status_code_for_fake_id(self, client):
+    def test_gene_result_status_code_for_failure(self, client):
         result = client.get(f'/matrices/{FAKE_TEST_MATRIX_ID}/genes')
         assert result.status_code == 404
 
