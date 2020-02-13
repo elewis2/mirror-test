@@ -30,10 +30,10 @@ class TestLibraries:
 
     def test_library_check_keys(self, client):
         library_json = client.get(f'/matrices/{TEST_MATRIX_ID}/libraries').get_json()
-        keys = library_json['result'][0].keys()
-        assert keys.__len__() == 2
-        assert keys.__contains__('id')
-        assert keys.__contains__('library_name')
+        row = library_json['result'][0]
+        assert len(row) == 2
+        assert 'id' in row
+        assert 'library_name' in row
 
     def test_library_result_count(self, client):
         library_json = client.get(f'/matrices/{TEST_MATRIX_ID}/libraries').get_json()
@@ -58,9 +58,9 @@ class TestGenes:
 
     def test_gene_result_check_keys(self, client):
         gene_json = client.get(f'/matrices/{TEST_MATRIX_ID}/genes').get_json()
-        keys = gene_json['result'][0].keys()
-        assert keys.__len__() == 1
-        assert keys.__contains__('gene_id')
+        row = gene_json['result'][0]
+        assert len(row) == 1
+        assert 'gene_id' in row
 
     def test_gene_result_count(self, client):
         gene_json = client.get(f'/matrices/{TEST_MATRIX_ID}/genes').get_json()
