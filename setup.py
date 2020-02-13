@@ -1,7 +1,13 @@
 from setuptools import find_packages
 from setuptools import setup
 
+INSTALL_REQS = ['flask==1.1.1', 'vardb_schema>=0.2.0', 'argparse-env==0.1.0']
+
 TEST_REQS = ['pytest', 'pytest-cov']
+
+DEPLOYMENT_REQS = ['twine', 'wheel', 'm2r']
+
+DEVELOPMENT_REQS = ['black', 'flake8']
 
 setup(
     name='vardb_expression_api',
@@ -9,7 +15,12 @@ setup(
     maintainer='vardb',
     maintainer_email='vardb@bcgsc.ca',
     description='expression microservice',
-    install_requires=['flask==1.1.1', 'vardb_schema>=0.2.0', 'argparse-env==0.1.0'],
+    install_requires=INSTALL_REQS,
+    extras_require={
+        'dev': TEST_REQS + DEPLOYMENT_REQS + DEVELOPMENT_REQS,
+        'test': TEST_REQS,
+        'deploy': DEPLOYMENT_REQS,
+    },
     tests_require=TEST_REQS,
     packages=find_packages(),
 )
