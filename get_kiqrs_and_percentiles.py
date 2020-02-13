@@ -284,6 +284,20 @@ def do_calculations(conn, session_id, matrix_id, raw_input_table):
 
 
 def do_calculations_on_dataframe(conn, session_id, matrix_id, df, hdfs_dir, scratch_dir):
+    """
+    Upload a given dataframe to the database and run the calculations on all its contents.
+
+    Args:
+        conn (sqlalchemy.engine.Connection): the connection to the db
+        session_id (str): string to use to mark temp tables as belonging to this session
+        matrix_id (str): the id of the matrix to use for calculations
+        df (pandas.DataFrame): dataframe containing the input gene/rpkm values
+        hdfs_dir (str): the temp hdfs directory to use to move the df into the db
+        scratch_dir (str): the temp directory to use to move the df into the db
+
+    Returns:
+        output_df (pandas.DataFrame): a dataframe containing the output of the calculations
+     """
     # don't use genes that appear multiple times in the input
     # (due to eg bad gene model conversion strategy)
     df['count'] = df.groupby(['gene_id'])['gene_id'].transform('count')
