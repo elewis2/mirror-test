@@ -1,10 +1,7 @@
-import os
 import pytest
 import timeit
 import vardb_expression_api.vardb_expression_api as vdbe_api
 
-# from vardb_expression_api import get_test_app
-import flask
 
 MAX_DURATION = 5
 TEST_MATRIX_ID = 'test_coadread_tumour_v9'

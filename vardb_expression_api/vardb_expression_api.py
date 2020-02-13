@@ -1,12 +1,9 @@
-"""
-Provides an interface with vardb.
-
- """
-
+"""Provides an interface with vardb."""
 import os
 import json
-from argparse_env import Action
 
+
+from argparse_env import Action
 from flask import Flask, jsonify, abort
 from sqlalchemy import create_engine, text
 from vardb_schema.tools.connection_tools import get_url
@@ -18,6 +15,7 @@ from vardb_schema.tables.expression_matrix_tables import (
     ExpressionMatrixGenes,
 )
 from vardb_schema.tables.metadata import Library
+
 
 # stores any persistent objects
 CONTEXT = {}
