@@ -4,7 +4,7 @@ import json
 
 
 from argparse_env import Action
-from flask import Flask, jsonify, abort
+from flask import Flask, jsonify, abort, g
 from sqlalchemy import create_engine, text
 from vardb_schema.tools.connection_tools import get_url
 from vardb_schema.tools.parsers import get_parser, add_args
@@ -16,9 +16,6 @@ from vardb_schema.tables.expression_matrix_tables import (
 )
 from vardb_schema.tables.metadata import Library
 
-
-# stores any persistent objects
-CONTEXT = {}
 
 app = Flask(__name__)
 
@@ -46,15 +43,15 @@ def set_conn():
 
     tr_url = get_url(args, test_refactor=True)
     tr_engine = create_engine(tr_url)
-    conn = tr_engine.connect()
+    g.conn = tr_engine.connect()
 
     app.logger.info(
         f"""
-        connected to database: {conn.engine.url.database},
-        host: {conn.engine.url.host},
-        port: {conn.engine.url.port}"""
+        connected to database: {g.conn.engine.url.database},
+        host: {g.conn.engine.url.host},
+        port: {g.conn.engine.url.port}"""
     )
-    CONTEXT['conn'] = conn
+    return g.conn
 
 
 def get_conn():
@@ -64,11 +61,11 @@ def get_conn():
     Returns:
         conn (sqlalchemy.engine.Connection): the connection to vardb
      """
-    if 'conn' not in CONTEXT or not CONTEXT['conn']:
+    if 'conn' not in g or not g.conn:
         set_conn()
     else:
-        app.logger.info(f"already connected to {CONTEXT['conn'].engine.url.database}")
-    return CONTEXT['conn']
+        app.logger.info(f"already connected to {g.conn.engine.url.database}")
+    return g.conn
 
 
 def verify_matrix_id(matrix_id, conn):
