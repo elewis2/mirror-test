@@ -2,28 +2,43 @@ import pytest
 import timeit
 import json
 import vardb_expression_api.vardb_expression_api as vdbe_api
-from vardb_expression_api.expression_calculations import validate_json
+from vardb_expression_api.expression_endpoints import validate_json
 
 MAX_DURATION = 5
 MAX_KIQR_CALC_TIME = 15
 
-TEST_MATRIX_ID = 'test_coadread_tumour_v9'
+TEST_MATRIX_ID = 'test_tcga_names_v9'
 FAKE_TEST_MATRIX_ID = 'not_real_matrix_id'
+
+SAMPLE_A_INPUT_NAME = 'ENSG00000000003'
+SAMPLE_A_INPUT_RPKM = 8.2072
+SAMPLE_A_ID = 'ENSG00000000003_TSPAN6|7105'
+SAMPLE_A_PERC = 1.30
+SAMPLE_A_KIQR = -1.00
+
+SAMPLE_B_INPUT_NAME = 'ENSG00000000005'
+SAMPLE_B_INPUT_RPKM = 0.0233
+SAMPLE_B_ID = 'ENSG00000000005_TNMD|64102'
+SAMPLE_B_PERC = 20.47
+SAMPLE_B_KIQR = -0.33
 
 GENE_ID_NOT_EXPECTED_IN_COVERAGE = 'ENSG00000256069'
 FAKE_GENE_ID = 'fake_gene_id'
 
 TEST_JSON_INPUT = (
-    """[{"gene_id": "ENSG00000000003", "rpkm":8.2072},
+    """[{"gene_id": """
+    + f'"{SAMPLE_A_INPUT_NAME}", "rpkm":{SAMPLE_A_INPUT_RPKM}'
+    + """},
 {"gene_id": """
     + f'"{FAKE_GENE_ID}"'
     + """, "rpkm":8.2072},
-{"gene_id": "ENSG00000000005", "rpkm":0.0233},
+{"gene_id": """
+    f'"{SAMPLE_B_INPUT_NAME}", "rpkm":{SAMPLE_B_INPUT_RPKM}'
+    + """},
 {"gene_id": """
     + f'"{GENE_ID_NOT_EXPECTED_IN_COVERAGE}"'
     + """, "rpkm":0.0233}]"""
 )
-
 
 # the last gene id is real but not expected in the gene list for 'test_coadread_tumour_v9':
 # ENSG00000256069 | A2MP1|3
@@ -31,6 +46,7 @@ TEST_JSON_INPUT = (
 
 @pytest.fixture()
 def client():
+    """ Provides access to the app """
     vdbe_api.app.config['TESTING'] = True
     with vdbe_api.app.test_client() as client:
         yield client
@@ -49,62 +65,64 @@ def pak_result(session_client):
     """ Takes a relatively long time to run this query, and there are many tests on it,
     so run once, do multiple tests on output. """
     return session_client.get(
-        f"""/expression_calculations/percentile_and_kiqr/{TEST_MATRIX_ID}/{TEST_JSON_INPUT}"""
+        f"""/expression/percentile_and_kiqr/{TEST_MATRIX_ID}/{TEST_JSON_INPUT}"""
     )
 
 
 class TestLibraries:
-    def test_library_result_status_code(self, client):
-        result = client.get(f'/matrices/{TEST_MATRIX_ID}/libraries')
+    def test_library_result_status_code_for_success(self, client):
+        result = client.get(f'/expression/{TEST_MATRIX_ID}/libraries')
         assert result.status_code == 200
 
-    def test_library_result_count_for_fake_id(self, client):
-        result = client.get(f'/matrices/{FAKE_TEST_MATRIX_ID}/libraries')
+    def test_library_result_count_for_failure(self, client):
+        result = client.get(f'/expression/{FAKE_TEST_MATRIX_ID}/libraries')
         assert result.status_code == 404
 
     def test_library_check_keys(self, client):
-        library_json = client.get(f'/matrices/{TEST_MATRIX_ID}/libraries').get_json()
-        keys = library_json['result'][0].keys()
-        assert keys.__len__() == 2
-        assert keys.__contains__('id')
-        assert keys.__contains__('library_name')
+        library_json = client.get(f'/expression/{TEST_MATRIX_ID}/libraries').get_json()
+        row = library_json['result'][0]
+        assert len(row) == 2
+        assert 'id' in row
+        assert 'library_name' in row
 
     def test_library_result_count(self, client):
-        library_json = client.get(f'/matrices/{TEST_MATRIX_ID}/libraries').get_json()
+        library_json = client.get(f'/expression/{TEST_MATRIX_ID}/libraries').get_json()
         assert len(library_json['result']) == 386
 
     def test_library_check_runtime(self, client):
         start = timeit.default_timer()
-        library_json = client.get(f'/matrices/{TEST_MATRIX_ID}/libraries').get_json()
+        result = client.get(f'/expression/{TEST_MATRIX_ID}/libraries')
         stop = timeit.default_timer()
         duration = stop - start
+        assert result.status_code == 200
         assert duration < MAX_DURATION
 
 
 class TestGenes:
-    def test_gene_result_status_code(self, client):
-        gene_result = client.get(f'/matrices/{TEST_MATRIX_ID}/genes')
+    def test_gene_result_status_code_for_success(self, client):
+        gene_result = client.get(f'/expression/{TEST_MATRIX_ID}/genes')
         assert gene_result.status_code == 200
 
-    def test_gene_result_status_code_for_fake_id(self, client):
-        result = client.get(f'/matrices/{FAKE_TEST_MATRIX_ID}/genes')
+    def test_gene_result_status_code_for_failure(self, client):
+        result = client.get(f'/expression/{FAKE_TEST_MATRIX_ID}/genes')
         assert result.status_code == 404
 
     def test_gene_result_check_keys(self, client):
-        gene_json = client.get(f'/matrices/{TEST_MATRIX_ID}/genes').get_json()
-        keys = gene_json['result'][0].keys()
-        assert keys.__len__() == 1
-        assert keys.__contains__('gene_id')
+        gene_json = client.get(f'/expression/{TEST_MATRIX_ID}/genes').get_json()
+        row = gene_json['result'][0]
+        assert len(row) == 1
+        assert 'gene_id' in row
 
     def test_gene_result_count(self, client):
-        gene_json = client.get(f'/matrices/{TEST_MATRIX_ID}/genes').get_json()
+        gene_json = client.get(f'/expression/{TEST_MATRIX_ID}/genes').get_json()
         assert len(gene_json['result']) == 18373
 
     def test_gene_check_runtime(self, client):
         start = timeit.default_timer()
-        gene_json = client.get(f'/matrices/{TEST_MATRIX_ID}/genes').get_json()
+        result = client.get(f'/expression/{TEST_MATRIX_ID}/genes')
         stop = timeit.default_timer()
         duration = stop - start
+        assert result.status_code == 200
         assert duration < MAX_DURATION
 
 
@@ -143,33 +161,29 @@ class TestCalculations:
             == 'no coverage data in this matrix'
         )
 
-    def test_percentile_and_kiqr_results_correct_for_genes_in_coverage(self, pak_result):
+    def test_percentile_and_kiqr_results_correct_for_genes_in_coverage_sample_a(self, pak_result):
         gene_result = [
             item
             for item in pak_result.get_json()['result']
-            if item['input_gene_id'] == 'ENSG00000000003'
+            if item['input_gene_id'] == SAMPLE_A_INPUT_NAME
         ][0]
-        assert round(gene_result['percentile'], 2) == 1.30
-        assert round(gene_result['kiqr'], 2) == -1.05
-        assert gene_result['unique_mapped_gene_id_pair'] == 'ENSG00000000003_TSPAN6|7105'
+        assert round(gene_result['percentile'], 2) == SAMPLE_A_PERC
+        assert round(gene_result['kiqr'], 2) == SAMPLE_A_KIQR
+        assert gene_result['unique_mapped_gene_id_pair'] == SAMPLE_A_ID
 
-    def test_percentile_and_kiqr_results_correct_for_genes_in_coverage_second_sample(
-        self, pak_result
-    ):
+    def test_percentile_and_kiqr_results_correct_for_genes_in_coverage_sample_b(self, pak_result):
         gene_result = [
             item
             for item in pak_result.get_json()['result']
-            if item['input_gene_id'] == 'ENSG00000000005'
+            if item['input_gene_id'] == SAMPLE_B_INPUT_NAME
         ][0]
-        assert round(gene_result['percentile'], 2) == 20.47
-        assert round(gene_result['kiqr'], 2) == -0.48
-        assert gene_result['unique_mapped_gene_id_pair'] == 'ENSG00000000005_TNMD|64102'
+        assert round(gene_result['percentile'], 2) == SAMPLE_B_PERC
+        assert round(gene_result['kiqr'], 2) == SAMPLE_B_KIQR
+        assert gene_result['unique_mapped_gene_id_pair'] == SAMPLE_B_ID
 
     def test_percentile_and_kiqr_runtime(self, client):
         start = timeit.default_timer()
-        client.get(
-            f"""/expression_calculations/percentile_and_kiqr/{TEST_MATRIX_ID}/{TEST_JSON_INPUT}"""
-        )
+        client.get(f"""/expression/percentile_and_kiqr/{TEST_MATRIX_ID}/{TEST_JSON_INPUT}""")
         stop = timeit.default_timer()
         duration = stop - start
         assert duration < MAX_KIQR_CALC_TIME

@@ -5,7 +5,7 @@ import datetime
 import pytest
 
 
-from get_kiqrs_and_percentiles import do_calculations
+from get_kiqrs_and_percentiles import do_calculations_on_dataframe
 
 
 class TestKiqrsAndPercentiles:
@@ -14,11 +14,12 @@ class TestKiqrsAndPercentiles:
         conn = engine.connect()
         session_id = re.sub(r'[\s:.-]+', '_', str(datetime.datetime.now()))
 
-        df = do_calculations(
+        df = pd.read_csv('tests/v9_test_input.csv')
+        df = do_calculations_on_dataframe(
             conn,
             session_id=session_id,
             matrix_id='test_tcga_names_v9',
-            input_file='tests/v9_test_input.csv',
+            df=df,
             hdfs_dir=hdfs_dir,
             scratch_dir=scratch_dir,
         )

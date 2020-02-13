@@ -173,7 +173,6 @@ def calculate_percentiles(conn, filtered_input_rpkms, matrix_id, percentiles, se
     )
 
 
-# TODO: test case where there is a matching gene id but it is not found in the coverage data
 def do_calculations(conn, session_id, matrix_id, raw_input_table):
 
     # get the names used in the tcga data corresponding to the ens names in the input file.
@@ -198,7 +197,6 @@ def do_calculations(conn, session_id, matrix_id, raw_input_table):
         where {raw_input_table}.gene_id = gene_list.from_gene_id;
     """
     )
-    # possible changes:
     conn.execute(
         f"""
         insert into {mapped_gene_ids}
@@ -264,7 +262,6 @@ def do_calculations(conn, session_id, matrix_id, raw_input_table):
     """
     )
 
-    # possible changes:
     conn.execute(
         f"""
         insert into {output_data}
@@ -286,7 +283,7 @@ def do_calculations(conn, session_id, matrix_id, raw_input_table):
     return output_list
 
 
-def handle_dataframe(conn, session_id, matrix_id, df, hdfs_dir, scratch_dir):
+def do_calculations_on_dataframe(conn, session_id, matrix_id, df, hdfs_dir, scratch_dir):
     # don't use genes that appear multiple times in the input
     # (due to eg bad gene model conversion strategy)
     df['count'] = df.groupby(['gene_id'])['gene_id'].transform('count')
@@ -329,7 +326,9 @@ def main():
     print(f"""input file path: {input_file} \nmatrix id: {matrix_id}""")
 
     df = pd.read_csv(input_file)
-    output_df = handle_dataframe(conn, session_id, matrix_id, df, args.hdfs_dir, args.scratch_dir)
+    output_df = do_calculations_on_dataframe(
+        conn, session_id, matrix_id, df, args.hdfs_dir, args.scratch_dir
+    )
 
     input_filename = Path(input_file).stem
     output_filename = f'output_for_{matrix_id}_{input_filename}.csv'
