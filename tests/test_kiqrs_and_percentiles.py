@@ -3,6 +3,7 @@ import pandas as pd
 import re
 import datetime
 import pytest
+import os
 
 
 from get_kiqrs_and_percentiles import do_calculations_on_dataframe
@@ -12,9 +13,10 @@ class TestKiqrsAndPercentiles:
     def test_kiqrs_and_percentiles(self, engine, hdfs_dir, scratch_dir):
 
         conn = engine.connect()
-        session_id = re.sub(r'[\s:.-]+', '_', str(datetime.datetime.now()))
 
-        df = pd.read_csv('tests/v9_test_input.csv')
+        session_id = re.sub(r'[\s:.-]+', '_', str(datetime.datetime.now()))
+        TEST_FILEPATH = os.path.join(os.path.dirname(__file__), 'v9_test_input.csv')
+        df = pd.read_csv(TEST_FILEPATH)
         df = do_calculations_on_dataframe(
             conn,
             session_id=session_id,
