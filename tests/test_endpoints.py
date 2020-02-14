@@ -25,23 +25,18 @@ SAMPLE_B_KIQR = -0.33
 GENE_ID_NOT_EXPECTED_IN_COVERAGE = 'ENSG00000256069'
 FAKE_GENE_ID = 'fake_gene_id'
 
-TEST_JSON_INPUT = (
-    """[{"gene_id": """
-    + f'"{SAMPLE_A_INPUT_NAME}", "rpkm":{SAMPLE_A_INPUT_RPKM}'
-    + """},
-{"gene_id": """
-    + f'"{FAKE_GENE_ID}"'
-    + """, "rpkm":8.2072},
-{"gene_id": """
-    f'"{SAMPLE_B_INPUT_NAME}", "rpkm":{SAMPLE_B_INPUT_RPKM}'
-    + """},
-{"gene_id": """
-    + f'"{GENE_ID_NOT_EXPECTED_IN_COVERAGE}"'
-    + """, "rpkm":0.0233}]"""
-)
+TEST_JSON_INPUT = [
+    {"gene_id": SAMPLE_A_INPUT_NAME, "rpkm": SAMPLE_A_INPUT_RPKM},
+    {"gene_id": SAMPLE_B_INPUT_NAME, "rpkm": SAMPLE_B_INPUT_RPKM},
+    {"gene_id": FAKE_GENE_ID, "rpkm": 0.12},
+    {"gene_id": GENE_ID_NOT_EXPECTED_IN_COVERAGE, "rpkm": 0.34},
+]
 
-# the last gene id is real but not expected in the gene list for 'test_coadread_tumour_v9':
-# ENSG00000256069 | A2MP1|3
+TEST_JSON = json.dumps(TEST_JSON_INPUT)
+
+# GENE_ID_NOT_EXPECTED_IN_COVERAGE is a real gene_id that is expected to be found in
+# vardb_schema's gene_models table but is not expected in the gene list for
+# 'test_coadread_tumour_v9'(ENSG00000256069 | A2MP1|3)
 
 
 @pytest.fixture()
@@ -64,9 +59,7 @@ def session_client():
 def pak_result(session_client):
     """ Takes a relatively long time to run this query, and there are many tests on it,
     so run once, do multiple tests on output. """
-    return session_client.get(
-        f"""/expression/percentile_and_kiqr/{TEST_MATRIX_ID}/{TEST_JSON_INPUT}"""
-    )
+    return session_client.get(f"""/expression/percentile_and_kiqr/{TEST_MATRIX_ID}/{TEST_JSON}""")
 
 
 class TestLibraries:
@@ -183,7 +176,7 @@ class TestCalculations:
 
     def test_percentile_and_kiqr_runtime(self, client):
         start = timeit.default_timer()
-        client.get(f"""/expression/percentile_and_kiqr/{TEST_MATRIX_ID}/{TEST_JSON_INPUT}""")
+        client.get(f"""/expression/percentile_and_kiqr/{TEST_MATRIX_ID}/{TEST_JSON}""")
         stop = timeit.default_timer()
         duration = stop - start
         assert duration < MAX_KIQR_CALC_TIME
