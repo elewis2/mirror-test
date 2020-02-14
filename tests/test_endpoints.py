@@ -59,7 +59,7 @@ def session_client():
 def pak_result(session_client):
     """ Takes a relatively long time to run this query, and there are many tests on it,
     so run once, do multiple tests on output. """
-    return session_client.get(f"""/expression/percentile_and_kiqr/{TEST_MATRIX_ID}/{TEST_JSON}""")
+    return session_client.post(f'/expression/percentile_and_kiqr/{TEST_MATRIX_ID}', json=TEST_JSON)
 
 
 class TestLibraries:

@@ -2,7 +2,7 @@ from pathlib import Path
 import os
 import json
 
-from flask import Blueprint, abort
+from flask import Blueprint, abort, request
 import pandas as pd
 from sqlalchemy import text
 from jsonschema import validate
@@ -79,8 +79,9 @@ def verify_matrix_id(conn, matrix_id):
     return matrix_id_found
 
 
-@bp.route('/percentile_and_kiqr/<string:matrix_id>/<string:json_input>', methods=['GET'])
-def percentile_and_kiqr(matrix_id, json_input):
+@bp.route('/percentile_and_kiqr/<string:matrix_id>', methods=['POST'])
+def percentile_and_kiqr(matrix_id):
+    json_input = request.get_json()
     validate_json(json.loads(json_input))
     df = pd.read_json(json_input)
     with vdb_api.Conn() as conn:
