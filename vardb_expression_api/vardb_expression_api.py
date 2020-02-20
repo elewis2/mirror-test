@@ -5,19 +5,16 @@ import json
 
 from argparse_env import Action
 from flask import Flask, jsonify, abort, g
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine
 from vardb_schema.tools.connection_tools import get_url
 from vardb_schema.tools.parsers import get_parser, add_args
-from vardb_schema.tools.load_tools import full_name
-from vardb_schema.tables.expression_matrix_tables import (
-    ExpressionMatrices,
-    ExpressionMatrixLibraries,
-    ExpressionMatrixGenes,
-)
-from vardb_schema.tables.metadata import Library
+
+
+from vardb_expression_api import expression_endpoints
 
 
 app = Flask(__name__)
+app.register_blueprint(expression_endpoints.bp)
 
 
 def jsonify_result(result_list):
@@ -68,93 +65,31 @@ def get_conn():
     return g.conn
 
 
-def verify_matrix_id(matrix_id, conn):
+def close_conn(conn):
     """
-    Checks that the matrix id is in the database.
+    Closes the supplied connection and removes it from the context. This forces the deletion
+    of any temp tables.
+    """
+    conn.close()
+    g.conn = None
 
-    Args:
-        matrix_id (str): the id to check for
-        conn (sqlalchemy.engine.Connection): the connection to the db
 
-    Returns:
-        matrix_id_found (bool): True if the matrix id is found
+class Conn:
+    """
+    Wrapper for connections ensuring that the connection is closed and any exceptions are raised.
+    Intended for use when a query creates temp tables.
      """
-    stmt = text(
-        f"""select :m_id in (
-            select matrices.id from {full_name(ExpressionMatrices)} as matrices, (
-                select *, row_number() over(partition by id order by entry_date desc)
-                from {full_name(ExpressionMatrices)}
-            ) as matrices_sorted_by_date
-            where matrices.id = matrices_sorted_by_date.id
-            and matrices_sorted_by_date.row_number = 1
-            and matrices_sorted_by_date.deleted = False
-        );"""
-    )
-    matrix_id_found = conn.execute(stmt, m_id=matrix_id).fetchall()[0][0]
-    return matrix_id_found
 
+    def __init__(self):
+        self.conn = get_conn()
 
-@app.route('/matrices', methods=['GET'])
-def get_matrices():
-    """
-    Gets the list of matrices currently in the db.
+    def __enter__(self):
+        return self.conn
 
-    Returns:
-        (json): a jsonified list of matrices currently in the db
-     """
-    conn = get_conn()
-    matrix_names = conn.execute(f'select * from {full_name(ExpressionMatrices)};').fetchall()
-    return jsonify_result(matrix_names)
-
-
-@app.route('/matrices/<string:matrix_id>/libraries', methods=['GET'])
-def get_libraries_for_matrix(matrix_id):
-    """
-    Gets the list of libraries in the matrix with the specified id.
-
-    Args:
-        matrix_id(str): the id of the matrix to get the libraries of
-
-    Returns:
-        (json): a list of ids and names for the libraries in the matrix
-
-     """
-    conn = get_conn()
-    matrix_id_found = verify_matrix_id(matrix_id, conn)
-    if matrix_id_found:
-        stmt = text(
-            f"""select distinct {full_name(Library)}.id, {full_name(Library)}.library_name
-            from {full_name(ExpressionMatrixLibraries)}, {full_name(Library)}
-            where matrix_id = :m_id
-            and {full_name(ExpressionMatrixLibraries)}.library_id = {full_name(Library)}.id;"""
-        )
-        libraries_for_matrix = conn.execute(stmt, m_id=matrix_id).fetchall()
-        return jsonify_result(libraries_for_matrix)
-    else:
-        abort(404, description='matrix id not found')
-
-
-@app.route('/matrices/<string:matrix_id>/genes', methods=['GET'])
-def get_genes_for_matrix(matrix_id):
-    """
-    Gets the list of genes in the matrix with the specified id.
-
-    Args:
-        matrix_id(str): the id of the matrix to get the list of genes for
-
-    Returns:
-        (json): the list of genes in the matrix
-    """
-    conn = get_conn()
-    matrix_id_found = verify_matrix_id(matrix_id, conn)
-    if matrix_id_found:
-        stmt = text(
-            f"select gene_id from {full_name(ExpressionMatrixGenes)} where matrix_id = :m_id;"
-        )
-        genes_for_matrix = conn.execute(stmt, m_id=matrix_id).fetchall()
-        return jsonify_result(genes_for_matrix)
-    else:
-        abort(404, description='matrix id not found')
+    def __exit__(self, type, value, traceback):
+        close_conn(self.conn)
+        if type is not None or value is not None or traceback is not None:
+            raise Exception(type, value, traceback)
 
 
 if __name__ == '__main__':
@@ -171,7 +106,7 @@ if __name__ == '__main__':
     app.config.from_mapping(
         SECRET_KEY='dev', FLASK_ENV=flask_args.flask_env, FLASK_APP='vardb_expression_api'
     )
-    app.add_url_rule('/', 'matrices', get_matrices)
+    app.add_url_rule('/', 'matrices', expression_endpoints.get_matrices)
     app.logger.info(f'will run on host: {flask_args.hostname} port: {flask_args.flask_port}')
 
     set_conn()
