@@ -62,19 +62,27 @@ def hdfs_dir(request, id_str):
     if hdfs_dir is None:
         pytest.skip()
     dirname = os.path.join('/', hdfs_dir)
-    proc = subprocess.run(args=['hdfs', 'dfs', '-test', '-d', dirname])
-    if proc.returncode == 0:
-        test_dirname = os.path.join('/', dirname, 'test_dir_{}'.format(id_str))
-        mkdir = subprocess.run(args=['hdfs', 'dfs', '-mkdir', test_dirname])
-        if mkdir.returncode == 0:
-            yield test_dirname
-            subprocess.run(args=['hdfs', 'dfs', '-rm', '-r', '-f', test_dirname])
+    try:
+        proc = subprocess.run(args=['hdfs', 'dfs', '-test', '-d', dirname])
+        if proc.returncode == 0:
+            test_dirname = os.path.join('/', dirname, 'test_dir_{}'.format(id_str))
+            mkdir = subprocess.run(args=['hdfs', 'dfs', '-mkdir', test_dirname])
+            if mkdir.returncode == 0:
+                yield test_dirname
+                subprocess.run(args=['hdfs', 'dfs', '-rm', '-r', '-f', test_dirname])
+            else:
+                print("Unable to create test directory in given hdfs dir. Skipping hdfs tests.")
+                pytest.skip()
         else:
-            print("Unable to create test directory in given hdfs dir. Skipping hdfs tests.")
+            print("Invalid hdfs directory given. Skipping hdfs tests.")
             pytest.skip()
-    else:
-        print("Invalid hdfs directory given. Skipping hdfs tests.")
-        pytest.skip()
+    except FileNotFoundError as fe:
+        if fe.strerror == "No such file or directory: 'hdfs'":
+            print("Not connected to hdfs. Skipping hdfs tests.")
+            pytest.skip()
+        else:
+            print("Unknown problem connecting to hdfs. Skipping hdfs tests.")
+            pytest.skip()
 
 
 @pytest.fixture(scope='session')
