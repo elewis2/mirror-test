@@ -20,7 +20,7 @@ class TestKiqrsAndPercentiles:
         df = do_calculations_on_dataframe(
             conn,
             session_id=session_id,
-            matrix_id='test_tcga_names_v9',
+            matrix_id='tcga_coadread_t_main_matrices',
             df=df,
             hdfs_dir=hdfs_dir,
             scratch_dir=scratch_dir,
