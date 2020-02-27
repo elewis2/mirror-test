@@ -7,7 +7,6 @@ from vardb_expression_api.expression_endpoints import validate_json
 MAX_DURATION = 5
 MAX_KIQR_CALC_TIME = 15
 
-TEST_MATRIX_ID = 'test_tcga_names_v9'
 FAKE_TEST_MATRIX_ID = 'not_real_matrix_id'
 
 SAMPLE_A_INPUT_NAME = 'ENSG00000000003'
@@ -56,35 +55,35 @@ def session_client():
 
 
 @pytest.fixture(scope='session')
-def pak_result(session_client):
+def pak_result(session_client, test_matrix_id):
     """ Takes a relatively long time to run this query, and there are many tests on it,
     so run once, do multiple tests on output. """
-    return session_client.post(f'/expression/percentile_and_kiqr/{TEST_MATRIX_ID}', json=TEST_JSON)
+    return session_client.post(f'/expression/percentile_and_kiqr/{test_matrix_id}', json=TEST_JSON)
 
 
 class TestLibraries:
-    def test_library_result_status_code_for_success(self, client):
-        result = client.get(f'/expression/{TEST_MATRIX_ID}/libraries')
+    def test_library_result_status_code_for_success(self, client, test_matrix_id):
+        result = client.get(f'/expression/{test_matrix_id}/libraries')
         assert result.status_code == 200
 
-    def test_library_result_count_for_failure(self, client):
+    def test_library_result_count_for_failure(self, client, test_matrix_id):
         result = client.get(f'/expression/{FAKE_TEST_MATRIX_ID}/libraries')
         assert result.status_code == 404
 
-    def test_library_check_keys(self, client):
-        library_json = client.get(f'/expression/{TEST_MATRIX_ID}/libraries').get_json()
+    def test_library_check_keys(self, client, test_matrix_id):
+        library_json = client.get(f'/expression/{test_matrix_id}/libraries').get_json()
         row = library_json['result'][0]
         assert len(row) == 2
         assert 'id' in row
         assert 'library_name' in row
 
-    def test_library_result_count(self, client):
-        library_json = client.get(f'/expression/{TEST_MATRIX_ID}/libraries').get_json()
+    def test_library_result_count(self, client, test_matrix_id):
+        library_json = client.get(f'/expression/{test_matrix_id}/libraries').get_json()
         assert len(library_json['result']) == 386
 
-    def test_library_check_runtime(self, client):
+    def test_library_check_runtime(self, client, test_matrix_id):
         start = timeit.default_timer()
-        result = client.get(f'/expression/{TEST_MATRIX_ID}/libraries')
+        result = client.get(f'/expression/{test_matrix_id}/libraries')
         stop = timeit.default_timer()
         duration = stop - start
         assert result.status_code == 200
@@ -92,27 +91,27 @@ class TestLibraries:
 
 
 class TestGenes:
-    def test_gene_result_status_code_for_success(self, client):
-        gene_result = client.get(f'/expression/{TEST_MATRIX_ID}/genes')
+    def test_gene_result_status_code_for_success(self, client, test_matrix_id):
+        gene_result = client.get(f'/expression/{test_matrix_id}/genes')
         assert gene_result.status_code == 200
 
     def test_gene_result_status_code_for_failure(self, client):
         result = client.get(f'/expression/{FAKE_TEST_MATRIX_ID}/genes')
         assert result.status_code == 404
 
-    def test_gene_result_check_keys(self, client):
-        gene_json = client.get(f'/expression/{TEST_MATRIX_ID}/genes').get_json()
+    def test_gene_result_check_keys(self, client, test_matrix_id):
+        gene_json = client.get(f'/expression/{test_matrix_id}/genes').get_json()
         row = gene_json['result'][0]
         assert len(row) == 1
         assert 'gene_id' in row
 
-    def test_gene_result_count(self, client):
-        gene_json = client.get(f'/expression/{TEST_MATRIX_ID}/genes').get_json()
-        assert len(gene_json['result']) == 18373
+    def test_gene_result_count(self, client, test_matrix_id):
+        gene_json = client.get(f'/expression/{test_matrix_id}/genes').get_json()
+        assert len(gene_json['result']) == 19470
 
-    def test_gene_check_runtime(self, client):
+    def test_gene_check_runtime(self, client, test_matrix_id):
         start = timeit.default_timer()
-        result = client.get(f'/expression/{TEST_MATRIX_ID}/genes')
+        result = client.get(f'/expression/{test_matrix_id}/genes')
         stop = timeit.default_timer()
         duration = stop - start
         assert result.status_code == 200
@@ -174,9 +173,9 @@ class TestCalculations:
         assert round(gene_result['kiqr'], 2) == SAMPLE_B_KIQR
         assert gene_result['unique_mapped_gene_id_pair'] == SAMPLE_B_ID
 
-    def test_percentile_and_kiqr_runtime(self, client):
+    def test_percentile_and_kiqr_runtime(self, client, test_matrix_id):
         start = timeit.default_timer()
-        client.get(f"""/expression/percentile_and_kiqr/{TEST_MATRIX_ID}/{TEST_JSON}""")
+        client.get(f"""/expression/percentile_and_kiqr/{test_matrix_id}/{TEST_JSON}""")
         stop = timeit.default_timer()
         duration = stop - start
         assert duration < MAX_KIQR_CALC_TIME
