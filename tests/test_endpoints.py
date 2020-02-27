@@ -3,11 +3,12 @@ import timeit
 import json
 import vardb_expression_api.vardb_expression_api as vdbe_api
 from vardb_expression_api.expression_endpoints import validate_json
+from .conftest import TEST_MATRIX_ID
 
-MAX_DURATION = 5
+
+MAX_QUERY_DURATION = 15
 MAX_KIQR_CALC_TIME = 15
 
-TEST_MATRIX_ID = 'test_tcga_names_v9'
 FAKE_TEST_MATRIX_ID = 'not_real_matrix_id'
 
 SAMPLE_A_INPUT_NAME = 'ENSG00000000003'
@@ -88,7 +89,7 @@ class TestLibraries:
         stop = timeit.default_timer()
         duration = stop - start
         assert result.status_code == 200
-        assert duration < MAX_DURATION
+        assert duration < MAX_QUERY_DURATION
 
 
 class TestGenes:
@@ -108,7 +109,7 @@ class TestGenes:
 
     def test_gene_result_count(self, client):
         gene_json = client.get(f'/expression/{TEST_MATRIX_ID}/genes').get_json()
-        assert len(gene_json['result']) == 18373
+        assert len(gene_json['result']) == 19470
 
     def test_gene_check_runtime(self, client):
         start = timeit.default_timer()
@@ -116,7 +117,7 @@ class TestGenes:
         stop = timeit.default_timer()
         duration = stop - start
         assert result.status_code == 200
-        assert duration < MAX_DURATION
+        assert duration < MAX_QUERY_DURATION
 
 
 class TestCalculations:

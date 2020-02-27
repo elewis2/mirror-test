@@ -15,6 +15,9 @@ from vardb_schema import config
 from vardb_schema.tools.connection_tools import get_url
 
 
+TEST_MATRIX_ID = 'tcga_coadread_t_main_matrices_v9'
+
+
 def pytest_addoption(parser):
 
     """

@@ -9,6 +9,9 @@ import os
 from get_kiqrs_and_percentiles import do_calculations_on_dataframe
 
 
+from .conftest import TEST_MATRIX_ID
+
+
 class TestKiqrsAndPercentiles:
     def test_kiqrs_and_percentiles(self, engine, hdfs_dir, scratch_dir):
 
@@ -20,7 +23,7 @@ class TestKiqrsAndPercentiles:
         df = do_calculations_on_dataframe(
             conn,
             session_id=session_id,
-            matrix_id='tcga_coadread_t_main_matrices',
+            matrix_id=TEST_MATRIX_ID,
             df=df,
             hdfs_dir=hdfs_dir,
             scratch_dir=scratch_dir,
