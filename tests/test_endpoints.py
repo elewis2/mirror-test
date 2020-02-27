@@ -6,7 +6,7 @@ from vardb_expression_api.expression_endpoints import validate_json
 from .conftest import TEST_MATRIX_ID
 
 
-MAX_QUERY_DURATION = 5
+MAX_QUERY_DURATION = 15
 MAX_KIQR_CALC_TIME = 15
 
 FAKE_TEST_MATRIX_ID = 'not_real_matrix_id'
@@ -89,7 +89,7 @@ class TestLibraries:
         stop = timeit.default_timer()
         duration = stop - start
         assert result.status_code == 200
-        assert duration < MAX_DURATION
+        assert duration < MAX_QUERY_DURATION
 
 
 class TestGenes:
@@ -117,7 +117,7 @@ class TestGenes:
         stop = timeit.default_timer()
         duration = stop - start
         assert result.status_code == 200
-        assert duration < MAX_DURATION
+        assert duration < MAX_QUERY_DURATION
 
 
 class TestCalculations:
