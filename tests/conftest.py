@@ -134,8 +134,3 @@ def engine(request):
     url = get_url(namespace, test_refactor=True)
     engine = create_engine(url, echo=namespace.echo)
     return engine
-
-
-@pytest.fixture(scope='session')
-def test_matrix_id(request):
-    return TEST_MATRIX_ID
