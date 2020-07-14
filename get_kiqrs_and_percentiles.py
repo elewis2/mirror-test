@@ -333,7 +333,7 @@ def main():
     matrix_id = args.matrix_id
     session_id = re.sub(r'[\s:.-]+', '_', str(datetime.datetime.now()))
 
-    tr_url = get_url(args, test_refactor=True)
+    tr_url = get_url(args)
     tr_engine = create_engine(tr_url, echo=args.echo)
     conn = tr_engine.connect()
     print('----------------------------')
