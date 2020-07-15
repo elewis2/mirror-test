@@ -3,8 +3,9 @@
 
 - [Prerequisites](#prerequisites)
 - [Running the flask app](#running-the-flask-app)
-- [How to use get_kiqrs_and_percentiles.py](#how-to-use-get-kiqrs-and-percentiles.py)
-- [Running test_kiqrs_and_percentiles.py](#running-test-kiqrs-and-percentiles.py)
+- [Running tests](#running-tests)
+- [How to use get_kiqrs_and_percentiles.py](#how-to-use-get_kiqrs_and_percentilespy)
+- [Running test_kiqrs_and_percentiles.py](#running-test_kiqrs_and_percentilespy)
 
 
 ## Prerequisites
@@ -19,24 +20,47 @@ To run the flask app:
 
     git clone https://elewis@svn.bcgsc.ca/bitbucket/scm/dat/vardb_expression_microservice.git
     cd vardb_expression_microservice
+
+You will need to be on origin branch 'develop'.
+
     python3 -m venv venv
     source venv/bin/activate
     pip install -U setuptools pip
     pip install . --index-url https://pypi.bcgsc.ca/gsc/packages/
     export VDB_PASS='your password'
     export VDB_USER='your username'
-    python3 vardb_expression_api.py
+    export FLASK_APP=vardb_expression_api/vardb_expression_api
+    flask run
 
 then in a browser go to
 
-    http://127.0.0.1:5001/matrices
+    http://127.0.0.1:5001/expression/matrices
 
 or, if you are using gateway,
 
-    http://gateway01.hadoop.bcgsc.ca:5001/matrices
+    http://gateway01.hadoop.bcgsc.ca:5001/expression/matrices
 
 Currently the flask app provides only the endpoint matrix_ids, which is a list of matrix_ids present
 in vardb.
+
+
+## Running tests
+
+Get the flask app:
+
+    git clone https://elewis@svn.bcgsc.ca/bitbucket/scm/dat/vardb_expression_microservice.git
+    cd vardb_expression_microservice
+
+You will need to be on origin branch 'develop'.
+
+    python3 -m venv venv
+    source venv/bin/activate
+    pip install -U setuptools pip
+    pip install .[test] --index-url https://pypi.bcgsc.ca/gsc/packages/
+    export VDB_PASS='your password'
+    export VDB_USER='your username'
+
+    pytest tests
 
 
 ## How to use get_kiqrs_and_percentiles.py

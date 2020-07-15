@@ -28,20 +28,14 @@ def pytest_addoption(parser):
         "--password", default=os.environ.get('VDB_PASS'), help="password for gateway user"
     )
     parser.addoption("--echo", default=False, help="echo param for create_engine")
+    parser.addoption("--host", default=config.DEFAULT_HOST, help="non-default host to use, if any")
+    parser.addoption("--port", default=config.DEFAULT_PORT, help="non-default port to use, if any")
     parser.addoption(
-        "--host", default=config.DEFAULT_HAWQ_HOST, help="non-default host to use, if any"
-    )
-    parser.addoption(
-        "--port", default=config.DEFAULT_HAWQ_PORT, help="non-default port to use, if any"
-    )
-    parser.addoption(
-        "--database",
-        default=config.DEFAULT_HAWQ_DATABASE,
-        help="non-default database to use, if any",
+        "--database", default=config.DEFAULT_DATABASE, help="non-default database to use, if any",
     )
     parser.addoption(
         "--drivername",
-        default=config.DEFAULT_HAWQ_DRIVERNAME,
+        default=config.DEFAULT_DRIVERNAME,
         help="non-default drivername to use, if any",
     )
     parser.addoption(
@@ -131,6 +125,6 @@ def engine(request):
     namespace.vdb_drivername = request.config.getoption("--drivername")
     namespace.vdb_database = request.config.getoption("--database")
 
-    url = get_url(namespace, test_refactor=True)
+    url = get_url(namespace)
     engine = create_engine(url, echo=namespace.echo)
     return engine

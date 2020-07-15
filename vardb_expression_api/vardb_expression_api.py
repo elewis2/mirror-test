@@ -38,7 +38,7 @@ def set_conn():
     parser = add_args(parser, hawq=True)
     args, unknown = parser.parse_known_args()
 
-    tr_url = get_url(args, test_refactor=True)
+    tr_url = get_url(args)
     tr_engine = create_engine(tr_url)
     g.conn = tr_engine.connect()
 
