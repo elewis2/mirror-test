@@ -94,6 +94,17 @@ def verify_matrix_id(conn, matrix_id):
 
 @bp.route('/percentile_and_kiqr/<string:matrix_id>', methods=['POST'])
 def percentile_and_kiqr(matrix_id):
+    """
+    Gets the percentile and kiqr for each gene and rpkm in an input list of gene ids
+    and rpkms, for the given matrix id.
+
+    Args:
+        matrix_id: the id of the matrix with respect to which to get the percentile and
+        kiqr of the input gene id/rpkm pairs.
+
+    Returns:
+        the results of the percentile/kiqr calculation for each input gene-id/rpkm pair.
+     """
     json_input = request.get_json()
 
     # if body is raw json
