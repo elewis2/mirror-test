@@ -16,3 +16,5 @@ build/
 /local_test_files
 
 sqlformatter.sql
+
+uwsgi.*
