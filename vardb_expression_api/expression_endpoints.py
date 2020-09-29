@@ -34,6 +34,12 @@ GENE_ID_AND_RPKM_SCHEMA = {
 
 
 def validate_json(json_input):
+    """
+    Validate the form of the input list of gene-id and rpkm pairs.
+
+    Args:
+        json_input: the object to validate.
+     """
     try:
         validate(json_input, schema=GENE_ID_AND_RPKM_SCHEMA)
         return True
@@ -42,6 +48,14 @@ def validate_json(json_input):
 
 
 def put_gene_ids_and_rpkms_into_db(conn, temp_tablename, df):
+    """
+    Enters gene-id and rpkm pairs into the db in preparation for percentile/kiqr calculations.
+
+    Args:
+        conn: the connection to the db
+        temp_tablename: the name to use for the gene-id/rpkm table
+        df: the df containing the data to input
+     """
     conn.execute(f'create temp table {temp_tablename} (gene_id text, rpkm float);')
 
     def insert_row(row):
