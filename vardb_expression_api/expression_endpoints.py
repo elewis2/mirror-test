@@ -14,10 +14,9 @@ from vardb_schema.tables.expression_matrix_tables import (
 )
 from vardb_schema.tables.metadata import Library
 from vardb_schema.tools.load_tools import full_name
-from vardb_expression_api import vardb_expression_api as vdb_api
+from vardb_expression_api import db
 
-
-from get_kiqrs_and_percentiles import do_calculations
+from get_kiqrs_and_percentiles import do_calculations_unmapped
 
 
 bp = Blueprint('expression_endpoints', __name__, url_prefix='/expression')
@@ -40,7 +39,10 @@ def validate_json(json_input):
         validate(json_input, schema=GENE_ID_AND_RPKM_SCHEMA)
         return True
     except ValidationError as e:
-        abort(404, f'json validation failed with error {e}')
+        abort(
+            404,
+            f"""json validation failed with error {e}."""
+        )
 
 
 def put_gene_ids_and_rpkms_into_db(conn, temp_tablename, df):
@@ -55,7 +57,8 @@ def put_gene_ids_and_rpkms_into_db(conn, temp_tablename, df):
 
 def verify_matrix_id(conn, matrix_id):
     """
-    Checks that the matrix id is in the database.
+    Checks that the matrix id is in the database. Checks that the most recent version
+    of the matrix does not have the 'deleted' flag.
 
     Args:
         matrix_id (str): the id to check for
@@ -65,15 +68,29 @@ def verify_matrix_id(conn, matrix_id):
         matrix_id_found (bool): True if the matrix id is found
      """
     stmt = text(
-        f"""select :m_id in (
-            select matrices.id from {full_name(ExpressionMatrices)} as matrices, (
-                select *, row_number() over(partition by id order by entry_date desc)
-                from {full_name(ExpressionMatrices)}
-            ) as matrices_sorted_by_date
-            where matrices.id = matrices_sorted_by_date.id
-            and matrices_sorted_by_date.row_number = 1
-            and matrices_sorted_by_date.deleted = False
-        );"""
+        f"""SELECT
+            :m_id IN (
+                SELECT
+                    matrices.id
+                FROM
+                    { full_name(ExpressionMatrices) } AS matrices,
+                    (
+                        SELECT
+                            *,
+                            row_number() over(
+                                PARTITION by id
+                                ORDER BY
+                                    entry_date DESC
+                            )
+                        FROM
+                            { full_name(ExpressionMatrices) }
+                    ) AS matrices_sorted_by_date
+                WHERE
+                    matrices.id = matrices_sorted_by_date.id
+                    AND matrices_sorted_by_date.row_number = 1
+                    AND matrices_sorted_by_date.deleted = False
+            );
+        """
     )
     matrix_id_found = conn.execute(stmt, m_id=matrix_id).fetchall()[0][0]
     return matrix_id_found
@@ -82,16 +99,24 @@ def verify_matrix_id(conn, matrix_id):
 @bp.route('/percentile_and_kiqr/<string:matrix_id>', methods=['POST'])
 def percentile_and_kiqr(matrix_id):
     json_input = request.get_json()
-    validate_json(json.loads(json_input))
-    df = pd.read_json(json_input)
-    with vdb_api.Conn() as conn:
+
+    # if body is raw json
+    if isinstance(json_input, list):
+        validate_json(json_input)
+        df = pd.DataFrame.from_records(json_input)
+
+    # if body is bytes/json is passed in url
+    else:
+        validate_json(json.loads(json_input))
+        df = pd.read_json(json_input)
+    with db.Conn() as conn:
         raw_input_tablename = f'raw_input_{matrix_id}'
         verify_matrix_id(conn, matrix_id)
         put_gene_ids_and_rpkms_into_db(conn, raw_input_tablename, df)
-        output = do_calculations(
+        output = do_calculations_unmapped(
             conn=conn, session_id='1', matrix_id=matrix_id, raw_input_table=raw_input_tablename
         )
-        return vdb_api.jsonify_result(output)
+        return db.jsonify_result(output)
 
 
 @bp.route('/matrices', methods=['GET'])
@@ -102,9 +127,9 @@ def get_matrices():
     Returns:
         (json): a jsonified list of matrices currently in the db
      """
-    conn = vdb_api.get_conn()
+    conn = db.get_conn()
     matrix_names = conn.execute(f'select * from {full_name(ExpressionMatrices)};').fetchall()
-    return vdb_api.jsonify_result(matrix_names)
+    return db.jsonify_result(matrix_names)
 
 
 @bp.route('/<string:matrix_id>/libraries', methods=['GET'])
@@ -119,18 +144,24 @@ def get_libraries_for_matrix(matrix_id):
         (json): a list of ids and names for the libraries in the matrix
 
      """
-    conn = vdb_api.get_conn()
+    conn = db.get_conn()
 
     matrix_id_found = verify_matrix_id(conn, matrix_id)
     if matrix_id_found:
         stmt = text(
-            f"""select distinct {full_name(Library)}.id, {full_name(Library)}.library_name
-            from {full_name(ExpressionMatrixLibraries)}, {full_name(Library)}
-            where matrix_id = :m_id
-            and {full_name(ExpressionMatrixLibraries)}.library_id = {full_name(Library)}.id;"""
+            f"""SELECT
+            DISTINCT { full_name(Library) }.id,
+            { full_name(Library) }.library_name
+        FROM
+            { full_name(ExpressionMatrixLibraries) },
+            { full_name(Library) }
+        WHERE
+            matrix_id = :m_id
+            AND { full_name(ExpressionMatrixLibraries) }.library_id = { full_name(Library) }.id;
+        """
         )
         libraries_for_matrix = conn.execute(stmt, m_id=matrix_id).fetchall()
-        return vdb_api.jsonify_result(libraries_for_matrix)
+        return db.jsonify_result(libraries_for_matrix)
     else:
         abort(404, description='matrix id not found')
 
@@ -146,13 +177,13 @@ def get_genes_for_matrix(matrix_id):
     Returns:
         (json): the list of genes in the matrix
     """
-    conn = vdb_api.get_conn()
+    conn = db.get_conn()
     matrix_id_found = verify_matrix_id(conn, matrix_id)
     if matrix_id_found:
         stmt = text(
             f"select gene_id from {full_name(ExpressionMatrixGenes)} where matrix_id = :m_id;"
         )
         genes_for_matrix = conn.execute(stmt, m_id=matrix_id).fetchall()
-        return vdb_api.jsonify_result(genes_for_matrix)
+        return db.jsonify_result(genes_for_matrix)
     else:
         abort(404, description='matrix id not found')
