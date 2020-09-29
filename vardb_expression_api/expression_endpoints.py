@@ -1,23 +1,19 @@
-from pathlib import Path
-import os
 import json
+import os
+from pathlib import Path
 
-from flask import Blueprint, abort, request
 import pandas as pd
-from sqlalchemy import text
+from flask import Blueprint, abort, request
 from jsonschema import validate
 from jsonschema.exceptions import ValidationError
+from sqlalchemy import text
 from vardb_schema.tables.expression_matrix_tables import (
-    ExpressionMatrices,
-    ExpressionMatrixLibraries,
-    ExpressionMatrixGenes,
-)
+    ExpressionMatrices, ExpressionMatrixGenes, ExpressionMatrixLibraries)
 from vardb_schema.tables.metadata import Library
 from vardb_schema.tools.load_tools import full_name
-from vardb_expression_api import db
 
 from get_kiqrs_and_percentiles import do_calculations_unmapped
-
+from vardb_expression_api import db
 
 bp = Blueprint('expression_endpoints', __name__, url_prefix='/expression')
 

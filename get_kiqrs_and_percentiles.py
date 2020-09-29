@@ -19,22 +19,19 @@ Where more than one input gene name maps to a single gene name in the matrix, ea
 
  """
 
-import re
 import datetime
+import re
 from pathlib import Path
 
-from sqlalchemy import create_engine
 import pandas as pd
-
-from vardb_schema.tools.parsers import get_parser, add_args
-from vardb_schema.tools.connection_tools import get_url
+from sqlalchemy import create_engine
 from vardb_schema.tables.expression_matrix_tables import (
-    ExpressionMatrixGenes,
-    ExpressionMatrixCoverageValues,
-    ExpressionMatrixRpkmQuartiles,
-)
+    ExpressionMatrixCoverageValues, ExpressionMatrixGenes,
+    ExpressionMatrixRpkmQuartiles)
 from vardb_schema.tables.gene_models import GeneCrossReference
+from vardb_schema.tools.connection_tools import get_url
 from vardb_schema.tools.load_tools import df_to_base_table, full_name
+from vardb_schema.tools.parsers import add_args, get_parser
 
 
 def get_args():

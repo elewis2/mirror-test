@@ -1,17 +1,14 @@
 """Provides an interface with vardb."""
-import os
 import json
-
+import os
 
 from argparse_env import Action
-from flask import Flask, jsonify, abort, g
+from flask import Flask, abort, g, jsonify
 from sqlalchemy import create_engine
 from vardb_schema.tools.connection_tools import get_url
-from vardb_schema.tools.parsers import get_parser, add_args
+from vardb_schema.tools.parsers import add_args, get_parser
 
-
-from vardb_expression_api import expression_endpoints
-from vardb_expression_api import db
+from vardb_expression_api import db, expression_endpoints
 
 app = Flask(__name__)
 app.register_blueprint(expression_endpoints.bp)

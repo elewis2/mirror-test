@@ -1,19 +1,16 @@
 """ Defines pytest elements used in more than one test file """
-from unittest import mock
 import argparse
-import sys
-import subprocess
-import os
-
 import datetime
-
+import os
+import subprocess
+import sys
+from unittest import mock
 
 import pytest
-from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy import create_engine
+from sqlalchemy.ext.declarative import declarative_base
 from vardb_schema import config
 from vardb_schema.tools.connection_tools import get_url
-
 
 TEST_MATRIX_ID = 'tcga_coadread_t_main_matrices_v9'
 

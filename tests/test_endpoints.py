@@ -1,10 +1,12 @@
-import pytest
-import timeit
 import json
+import timeit
+
+import pytest
+
 import vardb_expression_api.vardb_expression_api as vdbe_api
 from vardb_expression_api.expression_endpoints import validate_json
-from .conftest import TEST_MATRIX_ID
 
+from .conftest import TEST_MATRIX_ID
 
 MAX_QUERY_DURATION = 15
 MAX_KIQR_CALC_TIME = 15

@@ -1,14 +1,13 @@
 ."""Provides an interface with vardb."""
-import os
 import json
-
+import os
 
 from argparse_env import Action
-from flask import Flask, jsonify, abort, g, current_app, request
+from flask import Flask, abort, current_app, g, jsonify, request
 from sqlalchemy import create_engine
 from sqlalchemy.engine.url import URL
 from vardb_schema.tools.connection_tools import get_url
-from vardb_schema.tools.parsers import get_parser, add_args
+from vardb_schema.tools.parsers import add_args, get_parser
 
 
 def jsonify_result(result_list):
