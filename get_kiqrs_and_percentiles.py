@@ -19,21 +19,22 @@ Where more than one input gene name maps to a single gene name in the matrix, ea
 
  """
 
-import datetime
 import re
+import datetime
 from pathlib import Path
 
-import pandas as pd
 from sqlalchemy import create_engine
+import pandas as pd
+
+from vardb_schema.tools.parsers import get_parser, add_args
+from vardb_schema.tools.connection_tools import get_url
 from vardb_schema.tables.expression_matrix_tables import (
-    ExpressionMatrixCoverageValues,
     ExpressionMatrixGenes,
+    ExpressionMatrixCoverageValues,
     ExpressionMatrixRpkmQuartiles,
 )
 from vardb_schema.tables.gene_models import GeneCrossReference
-from vardb_schema.tools.connection_tools import get_url
 from vardb_schema.tools.load_tools import df_to_base_table, full_name
-from vardb_schema.tools.parsers import add_args, get_parser
 
 
 def get_args():
@@ -42,7 +43,7 @@ def get_args():
 
     Returns:
         (argparse.ArgumentParser): parser of args for connecting to hawq evaluating one input file
-    """
+     """
     parser = get_parser(description='Gets args for connecting to db and running this microservice')
     parser = add_args(parser, hawq=True, hdfs=True)
     parser.add_argument(
@@ -172,7 +173,129 @@ def calculate_percentiles(conn, filtered_input_rpkms, matrix_id, percentiles, se
     )
 
 
-def do_calculations(conn, session_id, matrix_id, raw_input_table):
+def do_calculations_unmapped(conn, session_id, matrix_id, raw_input_table):
+    """
+    Do the percentile and kiqr calculations on some gene_id/rpkm input.
+
+    Match either the input gene_id (ENSG003.13_hg19 -> ENSG003.13_hg19)
+    or the version of the input gene_id that is actually used in the coverage analysis
+    (ENSG003 -> ENGS003.13_hg19). Does not convert ensembl gene names to tcga gene names
+    or vice versa.
+
+    Args:
+        conn: the connection to the db
+        session_id: a string used to mark any temp storage as belonging to this session
+        matrix_id: the id of the matrix of interest
+        raw_input_table: the name of the table in the db containing the input gene ids
+            and rpkms.
+
+    Returns:
+        the results of the percentile and kiqr calculations.
+
+     """
+
+    mapped_gene_ids = f"raw_{session_id}_gene_ids"
+    conn.execute(
+        f"""
+        create temp table {mapped_gene_ids} as
+        select {raw_input_table}.gene_id as input_gene_id,
+        gene_info.gene_model.id as mapped_gene_id,
+        gene_info.gene_model.id as unique_mapped_gene_id_pair,
+        {raw_input_table}.rpkm
+        from {raw_input_table}
+        join gene_info.gene_model
+            on ({raw_input_table}.gene_id = gene_info.gene_model.external_gene_id
+            OR
+            {raw_input_table}.gene_id = gene_info.gene_model.id
+            )
+        join expression_matrices.expression_matrix_genes
+            on (gene_info.gene_model.id = expression_matrices.expression_matrix_genes.gene_id)
+        where expression_matrices.expression_matrix_genes.matrix_id = '{matrix_id}';
+    """
+    )
+    conn.execute(
+        f"""
+        insert into {mapped_gene_ids}
+        select {raw_input_table}.gene_id as input_gene_id,
+        'no mapped gene id found' as mapped_gene_id
+        from {raw_input_table}
+        where {raw_input_table}.gene_id not in (select input_gene_id from {mapped_gene_ids});
+    """
+    )
+
+    # create a filtered version of the input (gene, rpkm) list, containing only the
+    # rpkms for genes that are actually included in the matrix definition
+    filtered_input_rpkms = f'vdbem_{session_id}_filtered_input_rpkms'
+    conn.execute(
+        f"""
+        create temp table {filtered_input_rpkms} as
+        select * from {mapped_gene_ids}
+        where mapped_gene_id != 'no mapped gene id found';
+    """
+    )
+
+    kiqrs = f'vdbem_{session_id}_kiqrs'
+    calculate_kiqrs(
+        conn=conn, filtered_input_rpkms=filtered_input_rpkms, matrix_id=matrix_id, kiqrs=kiqrs
+    )
+
+    percentiles = f'vdbem_{session_id}_percentiles'
+    calculate_percentiles(
+        conn=conn,
+        filtered_input_rpkms=filtered_input_rpkms,
+        matrix_id=matrix_id,
+        percentiles=percentiles,
+        session_id=session_id,
+    )
+
+    output_data = f'vdbem_output_{session_id}_{matrix_id}'
+    conn.execute(
+        f"""
+        create temp table {output_data} as
+        select
+        {mapped_gene_ids}.input_gene_id,
+        {mapped_gene_ids}.mapped_gene_id,
+        {mapped_gene_ids}.unique_mapped_gene_id_pair,
+        {mapped_gene_ids}.rpkm,
+        {percentiles}.percentile,
+        {kiqrs}.kiqr
+        from {mapped_gene_ids}, {kiqrs}, {percentiles}
+        where {mapped_gene_ids}.unique_mapped_gene_id_pair = {kiqrs}.unique_mapped_gene_id_pair
+        and {mapped_gene_ids}.unique_mapped_gene_id_pair = {percentiles}.unique_mapped_gene_id_pair;
+    """
+    )
+
+    conn.execute(
+        f"""
+        insert into {output_data}
+        select {mapped_gene_ids}.input_gene_id, {mapped_gene_ids}.mapped_gene_id
+        from {mapped_gene_ids}
+        where {mapped_gene_ids}.mapped_gene_id = 'no mapped gene id found';
+    """
+    )
+
+    conn.execute(
+        f"""
+        insert into {output_data}
+        select {mapped_gene_ids}.input_gene_id,
+        {mapped_gene_ids}.mapped_gene_id,
+        'no coverage data in this matrix' as unique_mapped_gene_id_pair
+        from {mapped_gene_ids}
+        where {mapped_gene_ids}.unique_mapped_gene_id_pair not in
+            (select unique_mapped_gene_id_pair
+            from {filtered_input_rpkms});
+    """
+    )
+
+    output_list = conn.execute(
+        f"""
+        select * from {output_data} order by {output_data}.unique_mapped_gene_id_pair;
+    """
+    ).fetchall()
+    return output_list
+
+
+def do_calculations_mapped(conn, session_id, matrix_id, raw_input_table):
 
     # get the names used in the tcga data corresponding to the ens names in the input file.
     # the field 'unique_mapped_gene_id_pair' is the string combo of the ids of the from-gene and the to-gene.
@@ -296,7 +419,7 @@ def do_calculations_on_dataframe(conn, session_id, matrix_id, df, hdfs_dir, scra
 
     Returns:
         output_df (pandas.DataFrame): a dataframe containing the output of the calculations
-    """
+     """
     # don't use genes that appear multiple times in the input
     # (due to eg bad gene model conversion strategy)
     df['count'] = df.groupby(['gene_id'])['gene_id'].transform('count')
