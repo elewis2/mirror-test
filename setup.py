@@ -4,7 +4,7 @@ INSTALL_REQS = ['flask==1.1.1', 'vardb_schema>=0.2.0', 'argparse-env==0.1.0']
 
 TEST_REQS = ['pytest', 'pytest-cov']
 
-DEPLOYMENT_REQS = ['twine', 'wheel', 'm2r']
+DEPLOYMENT_REQS = ['twine', 'wheel', 'm2r', 'uwsgi']
 
 DEVELOPMENT_REQS = ['black', 'flake8']
 
