@@ -26,8 +26,10 @@ from pathlib import Path
 import pandas as pd
 from sqlalchemy import create_engine
 from vardb_schema.tables.expression_matrix_tables import (
-    ExpressionMatrixCoverageValues, ExpressionMatrixGenes,
-    ExpressionMatrixRpkmQuartiles)
+    ExpressionMatrixCoverageValues,
+    ExpressionMatrixGenes,
+    ExpressionMatrixRpkmQuartiles,
+)
 from vardb_schema.tables.gene_models import GeneCrossReference
 from vardb_schema.tools.connection_tools import get_url
 from vardb_schema.tools.load_tools import df_to_base_table, full_name
@@ -40,7 +42,7 @@ def get_args():
 
     Returns:
         (argparse.ArgumentParser): parser of args for connecting to hawq evaluating one input file
-     """
+    """
     parser = get_parser(description='Gets args for connecting to db and running this microservice')
     parser = add_args(parser, hawq=True, hdfs=True)
     parser.add_argument(
@@ -294,7 +296,7 @@ def do_calculations_on_dataframe(conn, session_id, matrix_id, df, hdfs_dir, scra
 
     Returns:
         output_df (pandas.DataFrame): a dataframe containing the output of the calculations
-     """
+    """
     # don't use genes that appear multiple times in the input
     # (due to eg bad gene model conversion strategy)
     df['count'] = df.groupby(['gene_id'])['gene_id'].transform('count')

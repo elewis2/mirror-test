@@ -28,7 +28,9 @@ def pytest_addoption(parser):
     parser.addoption("--host", default=config.DEFAULT_HOST, help="non-default host to use, if any")
     parser.addoption("--port", default=config.DEFAULT_PORT, help="non-default port to use, if any")
     parser.addoption(
-        "--database", default=config.DEFAULT_DATABASE, help="non-default database to use, if any",
+        "--database",
+        default=config.DEFAULT_DATABASE,
+        help="non-default database to use, if any",
     )
     parser.addoption(
         "--drivername",

@@ -60,8 +60,8 @@ def session_client():
 
 @pytest.fixture(scope='session')
 def pak_result(session_client):
-    """ Takes a relatively long time to run this query, and there are many tests on it,
-    so run once, do multiple tests on output. """
+    """Takes a relatively long time to run this query, and there are many tests on it,
+    so run once, do multiple tests on output."""
     return session_client.post(f'/expression/percentile_and_kiqr/{TEST_MATRIX_ID}', json=TEST_JSON)
 
 

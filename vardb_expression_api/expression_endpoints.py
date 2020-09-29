@@ -8,7 +8,10 @@ from jsonschema import validate
 from jsonschema.exceptions import ValidationError
 from sqlalchemy import text
 from vardb_schema.tables.expression_matrix_tables import (
-    ExpressionMatrices, ExpressionMatrixGenes, ExpressionMatrixLibraries)
+    ExpressionMatrices,
+    ExpressionMatrixGenes,
+    ExpressionMatrixLibraries,
+)
 from vardb_schema.tables.metadata import Library
 from vardb_schema.tools.load_tools import full_name
 
@@ -35,10 +38,7 @@ def validate_json(json_input):
         validate(json_input, schema=GENE_ID_AND_RPKM_SCHEMA)
         return True
     except ValidationError as e:
-        abort(
-            404,
-            f"""json validation failed with error {e}."""
-        )
+        abort(404, f"""json validation failed with error {e}.""")
 
 
 def put_gene_ids_and_rpkms_into_db(conn, temp_tablename, df):
@@ -62,7 +62,7 @@ def verify_matrix_id(conn, matrix_id):
 
     Returns:
         matrix_id_found (bool): True if the matrix id is found
-     """
+    """
     stmt = text(
         f"""SELECT
             :m_id IN (
@@ -122,7 +122,7 @@ def get_matrices():
 
     Returns:
         (json): a jsonified list of matrices currently in the db
-     """
+    """
     conn = db.get_conn()
     matrix_names = conn.execute(f'select * from {full_name(ExpressionMatrices)};').fetchall()
     return db.jsonify_result(matrix_names)
@@ -139,7 +139,7 @@ def get_libraries_for_matrix(matrix_id):
     Returns:
         (json): a list of ids and names for the libraries in the matrix
 
-     """
+    """
     conn = db.get_conn()
 
     matrix_id_found = verify_matrix_id(conn, matrix_id)

@@ -1,4 +1,4 @@
-."""Provides an interface with vardb."""
+"""Provides an interface with vardb."""
 import json
 import os
 
@@ -19,14 +19,14 @@ def jsonify_result(result_list):
 
     Returns:
         (json): jsonified sql query results.
-     """
+    """
     return jsonify({'result': [dict(row) for row in result_list]})
 
 
 def set_conn():
     """
     Creates a connection to the database and adds it to persistent object storage.
-     """
+    """
     host = 'hdp-master02.hadoop.bcgsc.ca'
     port = 5432
     database = 'vardb2'
@@ -62,7 +62,7 @@ def get_conn():
 
     Returns:
         conn (sqlalchemy.engine.Connection): the connection to vardb
-     """
+    """
     if 'conn' not in g or not g.conn:
         set_conn()
     else:
@@ -83,7 +83,7 @@ class Conn:
     """
     Wrapper for connections ensuring that the connection is closed and any exceptions are raised.
     Intended for use when a query creates temp tables.
-     """
+    """
 
     def __init__(self):
         self.conn = get_conn()
