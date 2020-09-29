@@ -31,7 +31,7 @@ def set_conn():
     port = 5432
     database = 'vardb2'
     drivername = 'postgresql'
-    username = request.headers['username']
+    username = 'vardbweb'
     password = request.headers['password']
 
     tr_url = URL(
