@@ -1,7 +1,5 @@
 import json
-import os
-from pathlib import Path
-
+import uuid
 import pandas as pd
 from flask import Blueprint, abort, request
 from jsonschema import validate
@@ -15,7 +13,11 @@ from vardb_schema.tables.expression_matrix_tables import (
 from vardb_schema.tables.metadata import Library
 from vardb_schema.tools.load_tools import full_name
 
-from get_kiqrs_and_percentiles import do_calculations_unmapped
+from percentile_and_kiqr_logic import (
+    map_input_genes_to_matrix_gene_versions,
+    map_input_genes_to_matrix_genes,
+    get_percentile_and_kiqr,
+)
 from vardb_expression_api import db
 
 bp = Blueprint('expression_endpoints', __name__, url_prefix='/expression')
@@ -39,12 +41,16 @@ def validate_json(json_input):
 
     Args:
         json_input: the object to validate.
-     """
+    """
     try:
         validate(json_input, schema=GENE_ID_AND_RPKM_SCHEMA)
         return True
     except ValidationError as e:
         abort(404, f"""json validation failed with error {e}.""")
+
+
+def get_session_id():
+    return ''.join(str(uuid.uuid4()).split('-'))
 
 
 def put_gene_ids_and_rpkms_into_db(conn, temp_tablename, df):
@@ -55,8 +61,7 @@ def put_gene_ids_and_rpkms_into_db(conn, temp_tablename, df):
         conn: the connection to the db
         temp_tablename: the name to use for the gene-id/rpkm table
         df: the df containing the data to input
-     """
-    conn.execute(f'create temp table {temp_tablename} (gene_id text, rpkm float);')
+    """
 
     def insert_row(row):
         stmt = text(f'insert into {temp_tablename} (gene_id, rpkm) values (:gene_id, :rpkm);')
@@ -104,40 +109,6 @@ def verify_matrix_id(conn, matrix_id):
     )
     matrix_id_found = conn.execute(stmt, m_id=matrix_id).fetchall()[0][0]
     return matrix_id_found
-
-
-@bp.route('/percentile_and_kiqr/<string:matrix_id>', methods=['POST'])
-def percentile_and_kiqr(matrix_id):
-    """
-    Gets the percentile and kiqr for each gene and rpkm in an input list of gene ids
-    and rpkms, for the given matrix id.
-
-    Args:
-        matrix_id: the id of the matrix with respect to which to get the percentile and
-        kiqr of the input gene id/rpkm pairs.
-
-    Returns:
-        the results of the percentile/kiqr calculation for each input gene-id/rpkm pair.
-     """
-    json_input = request.get_json()
-
-    # if body is raw json
-    if isinstance(json_input, list):
-        validate_json(json_input)
-        df = pd.DataFrame.from_records(json_input)
-
-    # if body is bytes/json is passed in url
-    else:
-        validate_json(json.loads(json_input))
-        df = pd.read_json(json_input)
-    with db.Conn() as conn:
-        raw_input_tablename = f'raw_input_{matrix_id}'
-        verify_matrix_id(conn, matrix_id)
-        put_gene_ids_and_rpkms_into_db(conn, raw_input_tablename, df)
-        output = do_calculations_unmapped(
-            conn=conn, session_id='1', matrix_id=matrix_id, raw_input_table=raw_input_tablename
-        )
-        return db.jsonify_result(output)
 
 
 @bp.route('/matrices', methods=['GET'])
@@ -208,3 +179,81 @@ def get_genes_for_matrix(matrix_id):
         return db.jsonify_result(genes_for_matrix)
     else:
         abort(404, description='matrix id not found')
+
+
+@bp.route('/percentile_and_kiqr/<string:matrix_id>', methods=['POST'])
+def percentile_and_kiqr(matrix_id):
+    """
+    Gets the percentile and kiqr for each gene and rpkm in an input list of gene ids
+    and rpkms, for the given matrix id.
+
+    Args:
+        matrix_id: the id of the matrix with respect to which to get the percentile and
+        kiqr of the input gene id/rpkm pairs.
+
+    Returns:
+        the results of the percentile/kiqr calculation for each input gene-id/rpkm pair.
+    """
+    json_input = request.get_json()
+
+    # if body is raw json
+    if isinstance(json_input, list):
+        validate_json(json_input)
+        df = pd.DataFrame.from_records(json_input)
+
+    # if body is bytes
+    else:
+        validate_json(json.loads(json_input))
+        df = pd.read_json(json_input)
+    with db.Conn() as conn:
+        raw_input_tablename = f'raw_input_{matrix_id}'
+        verify_matrix_id(conn, matrix_id)
+        session = get_session_id()
+        put_gene_ids_and_rpkms_into_db(conn, raw_input_tablename, df)
+        mapped_gene_ids = map_input_genes_to_matrix_gene_versions(
+            conn, session, matrix_id, raw_input_tablename
+        )
+        output = get_percentile_and_kiqr(
+            conn, session, matrix_id, raw_input_tablename, mapped_gene_ids
+        )
+        return db.jsonify_result(output)
+
+
+@bp.route('/percentile_and_kiqr_mapped/<string:matrix_id>', methods=['POST'])
+def percentile_and_kiqr_mapped(matrix_id):
+    """
+    Gets the percentile and kiqr for each gene and rpkm in an input list of gene ids
+    and rpkms, for the given matrix id. Maps the input ids to the id type used in the
+    matrix, if different (ie ensembl to tcga format and vice versa)
+
+    Args:
+        matrix_id: the id of the matrix with respect to which to get the percentile and
+        kiqr of the input gene id/rpkm pairs.
+
+    Returns:
+        the results of the percentile/kiqr calculation for each input gene-id/rpkm pair.
+    """
+    json_input = request.get_json()
+
+    # if body is raw json
+    if isinstance(json_input, list):
+        validate_json(json_input)
+        df = pd.DataFrame.from_records(json_input)
+
+    # if body is bytes
+    else:
+        validate_json(json.loads(json_input))
+        df = pd.read_json(json_input)
+    with db.Conn() as conn:
+        raw_input_tablename = f'raw_input_{matrix_id}'
+        verify_matrix_id(conn, matrix_id)
+        put_gene_ids_and_rpkms_into_db(conn, raw_input_tablename, df)
+        session = get_session_id()
+        mapped_gene_ids = map_input_genes_to_matrix_genes(
+            conn, session, matrix_id, raw_input_tablename
+        )
+        output = get_percentile_and_kiqr(
+            conn, session, matrix_id, raw_input_tablename, mapped_gene_ids
+        )
+
+        return db.jsonify_result(output)
