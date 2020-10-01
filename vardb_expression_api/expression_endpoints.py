@@ -1,24 +1,23 @@
 import json
+import os
+import subprocess
+import tempfile
 import uuid
+
 import pandas as pd
 from flask import Blueprint, abort, request
 from jsonschema import validate
 from jsonschema.exceptions import ValidationError
 from sqlalchemy import text
 from vardb_schema.tables.expression_matrix_tables import (
-    ExpressionMatrices,
-    ExpressionMatrixGenes,
-    ExpressionMatrixLibraries,
-)
+    ExpressionMatrices, ExpressionMatrixGenes, ExpressionMatrixLibraries)
 from vardb_schema.tables.metadata import Library
 from vardb_schema.tools.load_tools import full_name
 
-from percentile_and_kiqr_logic import (
-    map_input_genes_to_matrix_gene_versions,
-    map_input_genes_to_matrix_genes,
-    get_percentile_and_kiqr,
-)
-from vardb_expression_api import db
+from vardb_expression_api import config, db
+from vardb_expression_api.percentile_and_kiqr_logic import (
+    get_percentile_and_kiqr, map_input_genes_to_matrix_gene_versions,
+    map_input_genes_to_matrix_genes)
 
 bp = Blueprint('expression_endpoints', __name__, url_prefix='/expression')
 
@@ -62,12 +61,28 @@ def put_gene_ids_and_rpkms_into_db(conn, temp_tablename, df):
         temp_tablename: the name to use for the gene-id/rpkm table
         df: the df containing the data to input
     """
+    conn.execute(
+        f"""
+    DROP TABLE IF EXISTS { temp_tablename } CASCADE;
 
-    def insert_row(row):
-        stmt = text(f'insert into {temp_tablename} (gene_id, rpkm) values (:gene_id, :rpkm);')
-        conn.execute(stmt, gene_id=row.gene_id, rpkm=row.rpkm)
+    CREATE temp TABLE { temp_tablename } (gene_id text, rpkm float);
 
-    df.apply(insert_row, axis=1)
+    """
+    )
+
+    df.apply(
+        lambda row: conn.execute(
+            text(
+                f"""INSERT INTO
+                { temp_tablename } (gene_id, rpkm)
+            VALUES
+                (:gene_id, :rpkm);"""
+            ),
+            gene_id=row.gene_id,
+            rpkm=row.rpkm,
+        ),
+        axis=1,
+    )
 
 
 def verify_matrix_id(conn, matrix_id):

@@ -9,6 +9,8 @@ from sqlalchemy.engine.url import URL
 from vardb_schema.tools.connection_tools import get_url
 from vardb_schema.tools.parsers import add_args, get_parser
 
+from vardb_expression_api import config
+
 
 def jsonify_result(result_list):
     """
@@ -27,18 +29,14 @@ def set_conn():
     """
     Creates a connection to the database and adds it to persistent object storage.
     """
-    host = 'hdp-master02.hadoop.bcgsc.ca'
-    port = 5432
-    database = 'vardb2'
-    drivername = 'postgresql'
-    username = 'vardbweb'
+    username = request.headers['username']
     password = request.headers['password']
 
     tr_url = URL(
-        host=host,
-        port=port,
-        database=database,
-        drivername=drivername,
+        host=config.DEFAULT_HOST,
+        port=config.DEFAULT_PORT,
+        database=config.DEFAULT_DATABASE,
+        drivername=config.DEFAULT_DRIVERNAME,
         username=username,
         password=password,
     )

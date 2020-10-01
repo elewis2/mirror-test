@@ -22,7 +22,7 @@ if __name__ == '__main__':
         '--hostname', help='The host for flask', env=True, required=True, action=Action
     )
     flask_arg_parser.add_argument(
-        '--flask-env', help='The set of env vars to run flask', default='development'
+        '--flask-env', help='The set of env vars to run flask', default='production'
     )
     flask_args, unknown = flask_arg_parser.parse_known_args()
 

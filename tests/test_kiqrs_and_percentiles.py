@@ -5,28 +5,36 @@ import subprocess
 
 import pandas as pd
 import pytest
-
-from get_kiqrs_and_percentiles import do_calculations_on_dataframe
+import tempfile
 
 from .conftest import TEST_MATRIX_ID
 
 
+pytestmark = pytest.mark.skipif(True, reason='not updated for current deployment')
+
+
 class TestKiqrsAndPercentiles:
-    def test_kiqrs_and_percentiles(self, engine, hdfs_dir, scratch_dir):
+    def test_kiqrs_and_percentiles(self, engine, hdfs_dir):
 
         conn = engine.connect()
 
         session_id = re.sub(r'[\s:.-]+', '_', str(datetime.datetime.now()))
         TEST_FILEPATH = os.path.join(os.path.dirname(__file__), 'v9_test_input.csv')
         df = pd.read_csv(TEST_FILEPATH)
-        df = do_calculations_on_dataframe(
-            conn,
-            session_id=session_id,
-            matrix_id=TEST_MATRIX_ID,
-            df=df,
-            hdfs_dir=hdfs_dir,
-            scratch_dir=scratch_dir,
-        )
+
+        import pdb
+
+        pdb.set_trace()
+
+        with tempfile.TemporaryDirectory() as scratch_dir:
+            df = do_calculations_on_dataframe(
+                conn,
+                session_id=session_id,
+                matrix_id=TEST_MATRIX_ID,
+                df=df,
+                hdfs_dir=hdfs_dir,
+                scratch_dir=scratch_dir,
+            )
 
         # don't bother looking at gene ids that might not have mapped correctly
         df = df.drop_duplicates(subset=['input_gene_id'])
