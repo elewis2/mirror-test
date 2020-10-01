@@ -151,9 +151,6 @@ class TestCalculations:
         assert non_mapped_gene_result['mapped_gene_id'] == 'no mapped gene id found'
 
     def test_percentile_and_kiqr_gene_not_in_coverage_reported(self, pak_result):
-        import pdb
-
-        pdb.set_trace()
         not_in_coverage_gene_result = [
             item
             for item in pak_result.get_json()['result']
