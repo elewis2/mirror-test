@@ -7,9 +7,7 @@ import vardb_expression_api.vardb_expression_api as vdbe_api
 from vardb_expression_api.expression_endpoints import validate_json
 
 from .conftest import TEST_MATRIX_ID
-
-
-pytestmark = pytest.mark.skipif(True, reason='tests not updated for current deployment')
+import os
 
 
 MAX_QUERY_DURATION = 15
@@ -17,15 +15,15 @@ MAX_KIQR_CALC_TIME = 15
 
 FAKE_TEST_MATRIX_ID = 'not_real_matrix_id'
 
-SAMPLE_A_INPUT_NAME = 'ENSG00000000003'
+SAMPLE_A_INPUT_NAME = 'TSPAN6|7105'
 SAMPLE_A_INPUT_RPKM = 8.2072
-SAMPLE_A_ID = 'ENSG00000000003_TSPAN6|7105'
+SAMPLE_A_ID = 'TSPAN6|7105_hg19'
 SAMPLE_A_PERC = 1.30
 SAMPLE_A_KIQR = -1.00
 
-SAMPLE_B_INPUT_NAME = 'ENSG00000000005'
+SAMPLE_B_INPUT_NAME = 'TNMD|64102'
 SAMPLE_B_INPUT_RPKM = 0.0233
-SAMPLE_B_ID = 'ENSG00000000005_TNMD|64102'
+SAMPLE_B_ID = 'TNMD|64102_hg19'
 SAMPLE_B_PERC = 20.47
 SAMPLE_B_KIQR = -0.33
 
@@ -51,6 +49,8 @@ def client():
     """ Provides access to the app """
     vdbe_api.app.config['TESTING'] = True
     with vdbe_api.app.test_client() as client:
+        client.environ_base['HTTP_USERNAME'] = os.environ['VDB_USER']
+        client.environ_base['HTTP_PASSWORD'] = os.environ['VDB_PASS']
         yield client
 
 
@@ -59,6 +59,8 @@ def session_client():
     """ Use for queries that take longer to run - run once, do multiple tests """
     vdbe_api.app.config['TESTING'] = True
     with vdbe_api.app.test_client() as client:
+        client.environ_base['HTTP_USERNAME'] = os.environ['VDB_USER']
+        client.environ_base['HTTP_PASSWORD'] = os.environ['VDB_PASS']
         yield client
 
 
@@ -149,6 +151,9 @@ class TestCalculations:
         assert non_mapped_gene_result['mapped_gene_id'] == 'no mapped gene id found'
 
     def test_percentile_and_kiqr_gene_not_in_coverage_reported(self, pak_result):
+        import pdb
+
+        pdb.set_trace()
         not_in_coverage_gene_result = [
             item
             for item in pak_result.get_json()['result']
@@ -156,10 +161,7 @@ class TestCalculations:
         ][0]
         assert not_in_coverage_gene_result['percentile'] is None
         assert not_in_coverage_gene_result['kiqr'] is None
-        assert (
-            not_in_coverage_gene_result['unique_mapped_gene_id_pair']
-            == 'no coverage data in this matrix'
-        )
+        assert not_in_coverage_gene_result['mapped_gene_id'] == 'no mapped gene id found'
 
     def test_percentile_and_kiqr_results_correct_for_genes_in_coverage_sample_a(self, pak_result):
         gene_result = [
