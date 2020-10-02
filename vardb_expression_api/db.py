@@ -41,7 +41,7 @@ def set_conn():
         password=password,
     )
 
-    tr_url = get_url(request.username, request.password)
+    tr_engine = create_engine(tr_url)
     g.conn = tr_engine.connect()
 
     current_app.logger.info(
