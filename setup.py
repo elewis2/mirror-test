@@ -9,7 +9,7 @@ INSTALL_REQS = [
 
 TEST_REQS = ['pytest', 'pytest-cov']
 
-DEPLOYMENT_REQS = ['twine', 'wheel', 'm2r', 'uwsgi']
+DEPLOYMENT_REQS = ['twine', 'm2r', 'uwsgi']
 
 DEVELOPMENT_REQS = ['black', 'flake8']
 
