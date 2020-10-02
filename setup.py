@@ -1,7 +1,6 @@
 from setuptools import find_packages, setup
 
 INSTALL_REQS = [
-    'psycopg2-binary>=2.8.4,<3',
     'flask==1.1.1',
     'vardb_schema>=0.2.0',
     'argparse-env==0.1.0',
