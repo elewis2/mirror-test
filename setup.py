@@ -6,7 +6,7 @@ INSTALL_REQS = [
     'argparse-env==0.1.0',
 ]
 
-TEST_REQS = ['pytest', 'pytest-cov']
+TEST_REQS = ['pytest', 'pytest-cov', 'openpyxl']
 
 DEPLOYMENT_REQS = ['twine', 'm2r', 'uwsgi']
 
