@@ -19,3 +19,5 @@ sqlformatter.sql
 
 uwsgi.*
 *.http
+*.log
+*.cert
