@@ -161,6 +161,8 @@ def check_matrix_access(token, matrix_id):
         ),
         matrix_id=matrix_id,
     ).fetchall()
+    if not matrix_project_ids:
+        abort(404, description=f"no data found for this matrix id")
     matrix_project_ids = [item[0] for item in matrix_project_ids]
     if 'gtex_dart' in realm_access_roles and matrix_project_ids == ['gtex']:
         return
@@ -189,28 +191,29 @@ def get_libraries_for_matrix(matrix_id):
 
     """
     token = validate_token(request)
-    check_matrix_access(token, matrix_id)
 
     conn = db.get_conn()
 
     matrix_id_found = verify_matrix_id(conn, matrix_id)
-    if matrix_id_found:
-        stmt = text(
-            f"""SELECT
-            DISTINCT { full_name(Library) }.id,
-            { full_name(Library) }.library_name
-        FROM
-            { full_name(ExpressionMatrixLibraries) },
-            { full_name(Library) }
-        WHERE
-            matrix_id = :m_id
-            AND { full_name(ExpressionMatrixLibraries) }.library_id = { full_name(Library) }.id;
-        """
-        )
-        libraries_for_matrix = conn.execute(stmt, m_id=matrix_id).fetchall()
-        return db.jsonify_result(libraries_for_matrix)
-    else:
+    if not matrix_id_found:
         abort(404, description='matrix id not found')
+
+    check_matrix_access(token, matrix_id)
+
+    stmt = text(
+        f"""SELECT
+        DISTINCT { full_name(Library) }.id,
+        { full_name(Library) }.library_name
+    FROM
+        { full_name(ExpressionMatrixLibraries) },
+        { full_name(Library) }
+    WHERE
+        matrix_id = :m_id
+        AND { full_name(ExpressionMatrixLibraries) }.library_id = { full_name(Library) }.id;
+    """
+    )
+    libraries_for_matrix = conn.execute(stmt, m_id=matrix_id).fetchall()
+    return db.jsonify_result(libraries_for_matrix)
 
 
 @bp.route('/<string:matrix_id>/genes', methods=['GET'])
@@ -250,7 +253,6 @@ def percentile_and_kiqr(matrix_id):
         the results of the percentile/kiqr calculation for each input gene-id/rpkm pair.
     """
     token = validate_token(request)
-    check_matrix_access(token, matrix_id)
     json_input = request.get_json()
 
     # if body is raw json
@@ -263,8 +265,12 @@ def percentile_and_kiqr(matrix_id):
         validate_json(json.loads(json_input))
         df = pd.read_json(json_input)
     with db.Conn() as conn:
+        matrix_id_found = verify_matrix_id(conn, matrix_id)
+        if not matrix_id_found:
+            abort(404, description='matrix id not found')
+
+        check_matrix_access(token, matrix_id)
         raw_input_tablename = f'raw_input_{matrix_id}'
-        verify_matrix_id(conn, matrix_id)
         session = get_session_id()
         put_gene_ids_and_rpkms_into_db(conn, raw_input_tablename, df)
         mapped_gene_ids = map_input_genes_to_matrix_gene_versions(
@@ -291,7 +297,6 @@ def percentile_and_kiqr_mapped(matrix_id):
         the results of the percentile/kiqr calculation for each input gene-id/rpkm pair.
     """
     token = validate_token(request)
-    check_matrix_access(token, matrix_id)
     json_input = request.get_json()
 
     # if body is raw json
@@ -304,8 +309,11 @@ def percentile_and_kiqr_mapped(matrix_id):
         validate_json(json.loads(json_input))
         df = pd.read_json(json_input)
     with db.Conn() as conn:
+        matrix_id_found = verify_matrix_id(conn, matrix_id)
+        if not matrix_id_found:
+            abort(404, description='matrix id not found')
+        check_matrix_access(token, matrix_id)
         raw_input_tablename = f'raw_input_{matrix_id}'
-        verify_matrix_id(conn, matrix_id)
         put_gene_ids_and_rpkms_into_db(conn, raw_input_tablename, df)
         session = get_session_id()
         mapped_gene_ids = map_input_genes_to_matrix_genes(
