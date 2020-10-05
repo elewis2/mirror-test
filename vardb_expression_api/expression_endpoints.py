@@ -1,7 +1,4 @@
 import json
-import os
-import subprocess
-import tempfile
 import uuid
 
 import pandas as pd
@@ -10,14 +7,19 @@ from jsonschema import validate
 from jsonschema.exceptions import ValidationError
 from sqlalchemy import text
 from vardb_schema.tables.expression_matrix_tables import (
-    ExpressionMatrices, ExpressionMatrixGenes, ExpressionMatrixLibraries)
+    ExpressionMatrices,
+    ExpressionMatrixGenes,
+    ExpressionMatrixLibraries,
+)
 from vardb_schema.tables.metadata import Library
 from vardb_schema.tools.load_tools import full_name
-
-from vardb_expression_api import config, db
+from vardb_expression_api.auth import validate_token
+from vardb_expression_api import db
 from vardb_expression_api.percentile_and_kiqr_logic import (
-    get_percentile_and_kiqr, map_input_genes_to_matrix_gene_versions,
-    map_input_genes_to_matrix_genes)
+    get_percentile_and_kiqr,
+    map_input_genes_to_matrix_gene_versions,
+    map_input_genes_to_matrix_genes,
+)
 
 bp = Blueprint('expression_endpoints', __name__, url_prefix='/expression')
 
@@ -139,6 +141,41 @@ def get_matrices():
     return db.jsonify_result(matrix_names)
 
 
+def check_matrix_access(token, matrix_id):
+    realm_access_roles = token['realm_access']['roles']
+    if 'vardb' in realm_access_roles:
+        return
+    conn = db.get_conn()
+    matrix_project_ids = conn.execute(
+        text(
+            f"""
+        SELECT
+            DISTINCT project_id
+        FROM
+            expression_matrices.expression_matrix_libraries
+            JOIN metadata.library ON (
+                expression_matrices.expression_matrix_libraries.library_id = metadata.library.id)
+        WHERE
+            matrix_id = :matrix_id
+            """
+        ),
+        matrix_id=matrix_id,
+    ).fetchall()
+    matrix_project_ids = [item[0] for item in matrix_project_ids]
+    if 'gtex_dart' in realm_access_roles and matrix_project_ids == ['gtex']:
+        return
+    if 'tcga_dart' in realm_access_roles and matrix_project_ids == ['tcga']:
+        return
+    if 'pog_posix' in realm_access_roles and matrix_project_ids == ['pog']:
+        return
+    abort(
+        403,
+        description=f"""You don't have authorization to view data for this project.
+        If you think you should be able to view this data, check that your keycloak roles are up to date.
+        Projects included are {matrix_project_ids}""",
+    )
+
+
 @bp.route('/<string:matrix_id>/libraries', methods=['GET'])
 def get_libraries_for_matrix(matrix_id):
     """
@@ -151,6 +188,9 @@ def get_libraries_for_matrix(matrix_id):
         (json): a list of ids and names for the libraries in the matrix
 
     """
+    token = validate_token(request)
+    check_matrix_access(token, matrix_id)
+
     conn = db.get_conn()
 
     matrix_id_found = verify_matrix_id(conn, matrix_id)
@@ -209,6 +249,8 @@ def percentile_and_kiqr(matrix_id):
     Returns:
         the results of the percentile/kiqr calculation for each input gene-id/rpkm pair.
     """
+    token = validate_token(request)
+    check_matrix_access(token, matrix_id)
     json_input = request.get_json()
 
     # if body is raw json
@@ -248,6 +290,8 @@ def percentile_and_kiqr_mapped(matrix_id):
     Returns:
         the results of the percentile/kiqr calculation for each input gene-id/rpkm pair.
     """
+    token = validate_token(request)
+    check_matrix_access(token, matrix_id)
     json_input = request.get_json()
 
     # if body is raw json

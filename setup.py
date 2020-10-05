@@ -1,10 +1,6 @@
 from setuptools import find_packages, setup
 
-INSTALL_REQS = [
-    'flask==1.1.1',
-    'vardb_schema>=0.2.0',
-    'argparse-env==0.1.0',
-]
+INSTALL_REQS = ['flask==1.1.1', 'vardb_schema>=0.2.0', 'argparse-env==0.1.0', 'PyJWT']
 
 TEST_REQS = ['pytest', 'pytest-cov', 'openpyxl']
 

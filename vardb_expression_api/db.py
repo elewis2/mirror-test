@@ -1,14 +1,9 @@
 """Provides an interface with vardb."""
-import json
-import os
 
-from argparse_env import Action
-from flask import Flask, abort, current_app, g, jsonify, request
+from flask import current_app, g, jsonify, request
 from sqlalchemy import create_engine
 from sqlalchemy.engine.url import URL
-from vardb_schema.tools.connection_tools import get_url
-from vardb_schema.tools.parsers import add_args, get_parser
-
+import os
 from vardb_expression_api import config
 
 
@@ -29,15 +24,14 @@ def set_conn():
     """
     Creates a connection to the database and adds it to persistent object storage.
     """
-    username = request.headers['username']
-    password = request.headers['password']
+    password = os.environ['VARDBWEB_PASS']
 
     tr_url = URL(
         host=config.DEFAULT_HOST,
         port=config.DEFAULT_PORT,
         database=config.DEFAULT_DATABASE,
         drivername=config.DEFAULT_DRIVERNAME,
-        username=username,
+        username=config.DEFAULT_USERNAME,
         password=password,
     )
 
