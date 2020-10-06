@@ -7,19 +7,15 @@ from jsonschema import validate
 from jsonschema.exceptions import ValidationError
 from sqlalchemy import text
 from vardb_schema.tables.expression_matrix_tables import (
-    ExpressionMatrices,
-    ExpressionMatrixGenes,
-    ExpressionMatrixLibraries,
-)
+    ExpressionMatrices, ExpressionMatrixGenes, ExpressionMatrixLibraries)
 from vardb_schema.tables.metadata import Library
 from vardb_schema.tools.load_tools import full_name
-from vardb_expression_api.auth import validate_token
+
 from vardb_expression_api import db
+from vardb_expression_api.auth import validate_token
 from vardb_expression_api.percentile_and_kiqr_logic import (
-    get_percentile_and_kiqr,
-    map_input_genes_to_matrix_gene_versions,
-    map_input_genes_to_matrix_genes,
-)
+    get_percentile_and_kiqr, map_input_genes_to_matrix_gene_versions,
+    map_input_genes_to_matrix_genes)
 
 bp = Blueprint('expression_endpoints', __name__, url_prefix='/expression')
 

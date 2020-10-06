@@ -1,9 +1,11 @@
 """Provides an interface with vardb."""
 
+import os
+
 from flask import current_app, g, jsonify, request
 from sqlalchemy import create_engine
 from sqlalchemy.engine.url import URL
-import os
+
 from vardb_expression_api import config
 
 

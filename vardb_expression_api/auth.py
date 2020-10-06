@@ -1,9 +1,11 @@
-from flask import abort, Blueprint, request
-import requests
-from vardb_expression_api import config
-import jwt as pyjwt
-import os
 import json
+import os
+
+import jwt as pyjwt
+import requests
+from flask import Blueprint, abort, request
+
+from vardb_expression_api import config
 
 if os.environ.get('VARDBMICRO_ENV', False) == 'DEV':
     keycloak_config = config.DEV_KEYCLOAK
@@ -49,13 +51,10 @@ def get_token():
     return data['access_token']
 
 
-# here for testing purposes
-@bp.route('/validate_token', methods=['GET'])
-def validate():
-    return validate_token(request)
-
-
 def validate_token(request):
+    """
+    Confirms that the token passed in the auth field is legitimate and gets the associated
+    user data."""
     try:
         with open(keycloak_config['keyfile'], 'r') as fh:
             keycloak_key = fh.read()
