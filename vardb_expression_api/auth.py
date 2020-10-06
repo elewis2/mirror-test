@@ -1,3 +1,7 @@
+"""
+Handles authentication.
+ """
+
 import json
 import os
 

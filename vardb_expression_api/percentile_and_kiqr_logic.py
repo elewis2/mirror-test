@@ -1,4 +1,6 @@
 """
+Handles sql logic for doing calculations on the db side.
+
 Calculates the iqrs and percentiles for an input list of rpkms compared to a specified matrix.
 
 Does not use log values.
@@ -19,7 +21,9 @@ Where more than one input gene name maps to a single gene name in the matrix, ea
 
  """
 from vardb_schema.tables.expression_matrix_tables import (
-    ExpressionMatrixCoverageValues, ExpressionMatrixRpkmQuartiles)
+    ExpressionMatrixCoverageValues,
+    ExpressionMatrixRpkmQuartiles,
+)
 from vardb_schema.tables.gene_models import GeneCrossReference
 from vardb_schema.tools.load_tools import full_name
 
