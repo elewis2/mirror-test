@@ -20,10 +20,10 @@ keycloak_keyfile = open(keycloak_config['keyfile'], 'r')
 keycloak_key = keycloak_keyfile.read()
 keycloak_keyfile.close()
 
-bp = Blueprint('auth_endpoints', __name__, url_prefix='/auth')
+bp = Blueprint('auth_endpoints', __name__)
 
 
-@bp.route('/get-token', methods=['POST'])
+@bp.route('/token', methods=['POST'])
 def get_token():
     """
     Gets an authorization token from keycloak.
@@ -48,12 +48,7 @@ def get_token():
     )
 
     if response.status_code != 200:
-        try:
-            data = response.json()
-        except Exception:
-            # cannot decode to json, should still send a message
-            data = '{}: {} ({})'.format(response.status_code, response.reason, response.url)
-        raise Exception(data)
+        response.raise_for_status()
     data = response.json()
 
     return data['access_token']
