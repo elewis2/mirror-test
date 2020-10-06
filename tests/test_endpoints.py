@@ -50,12 +50,10 @@ def client():
     """ Provides access to the app """
     vdbe_api.app.config['TESTING'] = True
     with vdbe_api.app.test_client() as client:
-        client.environ_base['HTTP_USERNAME'] = os.environ['API_USER']
-        client.environ_base['HTTP_PASSWORD'] = os.environ['API_PASS']
-        client.environ_base['HTTP_AUTHORIZATION'] = client.post('auth/get_token').data.decode(
-            'utf-8'
-        )
-
+        data = {'username': os.environ['API_USER'], 'password': os.environ['API_PASS']}
+        client.environ_base['HTTP_AUTHORIZATION'] = client.post(
+            'auth/get-token', json=data
+        ).data.decode('utf-8')
         yield client
 
 
@@ -64,11 +62,10 @@ def session_client():
     """ Use for queries that take longer to run - run once, do multiple tests """
     vdbe_api.app.config['TESTING'] = True
     with vdbe_api.app.test_client() as client:
-        client.environ_base['HTTP_USERNAME'] = os.environ['API_USER']
-        client.environ_base['HTTP_PASSWORD'] = os.environ['API_PASS']
-        client.environ_base['HTTP_AUTHORIZATION'] = client.post('auth/get_token').data.decode(
-            'utf-8'
-        )
+        data = {'username': os.environ['API_USER'], 'password': os.environ['API_PASS']}
+        client.environ_base['HTTP_AUTHORIZATION'] = client.post(
+            'auth/get-token', json=data
+        ).data.decode('utf-8')
         yield client
 
 
