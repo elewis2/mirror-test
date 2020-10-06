@@ -1,24 +1,28 @@
-from pathlib import Path
-import os
 import json
+import os
+import subprocess
+import tempfile
+import uuid
 
-from flask import Blueprint, abort, request
 import pandas as pd
-from sqlalchemy import text
+from flask import Blueprint, abort, request
 from jsonschema import validate
 from jsonschema.exceptions import ValidationError
+from sqlalchemy import text
 from vardb_schema.tables.expression_matrix_tables import (
     ExpressionMatrices,
-    ExpressionMatrixLibraries,
     ExpressionMatrixGenes,
+    ExpressionMatrixLibraries,
 )
 from vardb_schema.tables.metadata import Library
 from vardb_schema.tools.load_tools import full_name
-from vardb_expression_api import vardb_expression_api as vdb_api
 
-
-from get_kiqrs_and_percentiles import do_calculations
-
+from vardb_expression_api import config, db
+from vardb_expression_api.percentile_and_kiqr_logic import (
+    get_percentile_and_kiqr,
+    map_input_genes_to_matrix_gene_versions,
+    map_input_genes_to_matrix_genes,
+)
 
 bp = Blueprint('expression_endpoints', __name__, url_prefix='/expression')
 
@@ -36,26 +40,60 @@ GENE_ID_AND_RPKM_SCHEMA = {
 
 
 def validate_json(json_input):
+    """
+    Validate the form of the input list of gene-id and rpkm pairs.
+
+    Args:
+        json_input: the object to validate.
+    """
     try:
         validate(json_input, schema=GENE_ID_AND_RPKM_SCHEMA)
         return True
     except ValidationError as e:
-        abort(404, f'json validation failed with error {e}')
+        abort(404, f"""json validation failed with error {e}.""")
+
+
+def get_session_id():
+    return ''.join(str(uuid.uuid4()).split('-'))
 
 
 def put_gene_ids_and_rpkms_into_db(conn, temp_tablename, df):
-    conn.execute(f'create temp table {temp_tablename} (gene_id text, rpkm float);')
+    """
+    Enters gene-id and rpkm pairs into the db in preparation for percentile/kiqr calculations.
 
-    def insert_row(row):
-        stmt = text(f'insert into {temp_tablename} (gene_id, rpkm) values (:gene_id, :rpkm);')
-        conn.execute(stmt, gene_id=row.gene_id, rpkm=row.rpkm)
+    Args:
+        conn: the connection to the db
+        temp_tablename: the name to use for the gene-id/rpkm table
+        df: the df containing the data to input
+    """
+    conn.execute(
+        f"""
+    DROP TABLE IF EXISTS { temp_tablename } CASCADE;
 
-    df.apply(insert_row, axis=1)
+    CREATE temp TABLE { temp_tablename } (gene_id text, rpkm float);
+
+    """
+    )
+
+    df.apply(
+        lambda row: conn.execute(
+            text(
+                f"""INSERT INTO
+                { temp_tablename } (gene_id, rpkm)
+            VALUES
+                (:gene_id, :rpkm);"""
+            ),
+            gene_id=row.gene_id,
+            rpkm=row.rpkm,
+        ),
+        axis=1,
+    )
 
 
 def verify_matrix_id(conn, matrix_id):
     """
-    Checks that the matrix id is in the database.
+    Checks that the matrix id is in the database. Checks that the most recent version
+    of the matrix does not have the 'deleted' flag.
 
     Args:
         matrix_id (str): the id to check for
@@ -63,35 +101,34 @@ def verify_matrix_id(conn, matrix_id):
 
     Returns:
         matrix_id_found (bool): True if the matrix id is found
-     """
+    """
     stmt = text(
-        f"""select :m_id in (
-            select matrices.id from {full_name(ExpressionMatrices)} as matrices, (
-                select *, row_number() over(partition by id order by entry_date desc)
-                from {full_name(ExpressionMatrices)}
-            ) as matrices_sorted_by_date
-            where matrices.id = matrices_sorted_by_date.id
-            and matrices_sorted_by_date.row_number = 1
-            and matrices_sorted_by_date.deleted = False
-        );"""
+        f"""SELECT
+            :m_id IN (
+                SELECT
+                    matrices.id
+                FROM
+                    { full_name(ExpressionMatrices) } AS matrices,
+                    (
+                        SELECT
+                            *,
+                            row_number() over(
+                                PARTITION by id
+                                ORDER BY
+                                    entry_date DESC
+                            )
+                        FROM
+                            { full_name(ExpressionMatrices) }
+                    ) AS matrices_sorted_by_date
+                WHERE
+                    matrices.id = matrices_sorted_by_date.id
+                    AND matrices_sorted_by_date.row_number = 1
+                    AND matrices_sorted_by_date.deleted = False
+            );
+        """
     )
     matrix_id_found = conn.execute(stmt, m_id=matrix_id).fetchall()[0][0]
     return matrix_id_found
-
-
-@bp.route('/percentile_and_kiqr/<string:matrix_id>', methods=['POST'])
-def percentile_and_kiqr(matrix_id):
-    json_input = request.get_json()
-    validate_json(json.loads(json_input))
-    df = pd.read_json(json_input)
-    with vdb_api.Conn() as conn:
-        raw_input_tablename = f'raw_input_{matrix_id}'
-        verify_matrix_id(conn, matrix_id)
-        put_gene_ids_and_rpkms_into_db(conn, raw_input_tablename, df)
-        output = do_calculations(
-            conn=conn, session_id='1', matrix_id=matrix_id, raw_input_table=raw_input_tablename
-        )
-        return vdb_api.jsonify_result(output)
 
 
 @bp.route('/matrices', methods=['GET'])
@@ -101,10 +138,10 @@ def get_matrices():
 
     Returns:
         (json): a jsonified list of matrices currently in the db
-     """
-    conn = vdb_api.get_conn()
+    """
+    conn = db.get_conn()
     matrix_names = conn.execute(f'select * from {full_name(ExpressionMatrices)};').fetchall()
-    return vdb_api.jsonify_result(matrix_names)
+    return db.jsonify_result(matrix_names)
 
 
 @bp.route('/<string:matrix_id>/libraries', methods=['GET'])
@@ -118,19 +155,25 @@ def get_libraries_for_matrix(matrix_id):
     Returns:
         (json): a list of ids and names for the libraries in the matrix
 
-     """
-    conn = vdb_api.get_conn()
+    """
+    conn = db.get_conn()
 
     matrix_id_found = verify_matrix_id(conn, matrix_id)
     if matrix_id_found:
         stmt = text(
-            f"""select distinct {full_name(Library)}.id, {full_name(Library)}.library_name
-            from {full_name(ExpressionMatrixLibraries)}, {full_name(Library)}
-            where matrix_id = :m_id
-            and {full_name(ExpressionMatrixLibraries)}.library_id = {full_name(Library)}.id;"""
+            f"""SELECT
+            DISTINCT { full_name(Library) }.id,
+            { full_name(Library) }.library_name
+        FROM
+            { full_name(ExpressionMatrixLibraries) },
+            { full_name(Library) }
+        WHERE
+            matrix_id = :m_id
+            AND { full_name(ExpressionMatrixLibraries) }.library_id = { full_name(Library) }.id;
+        """
         )
         libraries_for_matrix = conn.execute(stmt, m_id=matrix_id).fetchall()
-        return vdb_api.jsonify_result(libraries_for_matrix)
+        return db.jsonify_result(libraries_for_matrix)
     else:
         abort(404, description='matrix id not found')
 
@@ -146,13 +189,112 @@ def get_genes_for_matrix(matrix_id):
     Returns:
         (json): the list of genes in the matrix
     """
-    conn = vdb_api.get_conn()
+    conn = db.get_conn()
     matrix_id_found = verify_matrix_id(conn, matrix_id)
     if matrix_id_found:
         stmt = text(
             f"select gene_id from {full_name(ExpressionMatrixGenes)} where matrix_id = :m_id;"
         )
         genes_for_matrix = conn.execute(stmt, m_id=matrix_id).fetchall()
-        return vdb_api.jsonify_result(genes_for_matrix)
+        return db.jsonify_result(genes_for_matrix)
     else:
         abort(404, description='matrix id not found')
+
+
+@bp.route('/gene-stats/<string:matrix_id>', methods=['POST'])
+def gene_stats(matrix_id):
+    """
+    Gets the percentile and kiqr for each gene and rpkm in an input list of gene ids
+    and rpkms, for the given matrix id.
+
+    Args:
+        matrix_id: the id of the matrix with respect to which to get the percentile and
+        kiqr of the input gene id/rpkm pairs.
+
+    Returns:
+        the results of the percentile/kiqr calculation for each input gene-id/rpkm pair.
+    """
+    json_input = request.get_json()
+
+    # if body is raw json
+    if isinstance(json_input, list):
+        validate_json(json_input)
+        df = pd.DataFrame.from_records(json_input)
+
+    # if body is bytes
+    else:
+        validate_json(json.loads(json_input))
+        df = pd.read_json(json_input)
+    with db.Conn() as conn:
+        raw_input_tablename = f'raw_input_{matrix_id}'
+        verify_matrix_id(conn, matrix_id)
+        session = get_session_id()
+        put_gene_ids_and_rpkms_into_db(conn, raw_input_tablename, df)
+        mapped_gene_ids = map_input_genes_to_matrix_gene_versions(
+            conn, session, matrix_id, raw_input_tablename
+        )
+        output = get_percentile_and_kiqr(
+            conn, session, matrix_id, raw_input_tablename, mapped_gene_ids
+        )
+        return db.jsonify_result(output)
+
+
+@bp.route('/find-gene-id/<string:matrix_id>/<string:gene_id>', methods=['GET'])
+def find_gene_id(matrix_id, gene_id):
+    """
+    Gets the id of the gene in the matrix corresponding to the input gene id, if any.
+    Checks for the gene id in the list of matrix genes where the external_gene_id
+    matches the input gene_id (eg 'ENS001' to 'ENS001.6_hg19'), or where the gene_id
+    in the list of matrix genes matches the input gene id via the gene_cross_reference table
+    (eg 'ENS001' to 'TGCA|13234_hg19').
+
+    Args:
+        matrix_id: the id of the matrix with respect to which to get the percentile and
+        kiqr of the input gene id/rpkm pairs.
+
+    Returns:
+        the results of the percentile/kiqr calculation for each input gene-id/rpkm pair.
+    """
+    with db.Conn() as conn:
+        verify_matrix_id(conn, matrix_id)
+        match_in_same_genome_reference = conn.execute(
+            text(
+                f"""
+        SELECT
+            DISTINCT gene_id
+        FROM
+            expression_matrices.expression_matrix_genes
+            JOIN gene_info.gene_model ON (
+                gene_info.gene_model.id = expression_matrices.expression_matrix_genes.gene_id
+            )
+        WHERE
+            matrix_id = :matrix_id
+            AND gene_info.gene_model.external_gene_id = :gene_id;
+        """
+            ),
+            matrix_id=matrix_id,
+            gene_id=gene_id,
+        ).fetchall()
+        if match_in_same_genome_reference:
+            return db.jsonify_result(match_in_same_genome_reference)
+
+        match_in_cross_reference = conn.execute(
+            text(
+                f"""
+        SELECT
+            DISTINCT gene_id
+        FROM
+            expression_matrices.expression_matrix_genes emg
+            JOIN gene_info.gene_cross_reference gcr ON (emg.gene_id = gcr.to_gene_id)
+            JOIN gene_info.gene_model gm ON (gcr.from_gene_id = gm.id)
+        WHERE
+            emg.matrix_id = :matrix_id
+            AND gm.external_gene_id = :gene_id;
+        """
+            ),
+            matrix_id=matrix_id,
+            gene_id=gene_id,
+        ).fetchall()
+        if match_in_cross_reference:
+            return db.jsonify_result(match_in_cross_reference)
+        return db.jsonify_result([])

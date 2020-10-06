@@ -6,7 +6,8 @@
 - [Running tests](#running-tests)
 - [How to use get_kiqrs_and_percentiles.py](#how-to-use-get_kiqrs_and_percentilespy)
 - [Running test_kiqrs_and_percentiles.py](#running-test_kiqrs_and_percentilespy)
-
+- [Running with uwsgi](#running-with-uwsgi)
+- [Querying vardbmicro](#querying-vardbmicro)
 
 ## Prerequisites
 
@@ -125,3 +126,49 @@ The script generates two files, both in the tests directory:
 - an output file from comparing the above output file with the target results stored in target_results.tsv
 
 The script reports what the average discrepancy is between the actual and expected results and the number of genes for which there are major deviations from the expected results. More detailed information can be found by loading test_output.csv into pandas for direct inspection.
+
+
+## Running with uwsgi
+
+To kill the existing uwsgi process if any, and dispose of the socket, pid and log:
+
+> kill `cat uwsgi.pid`; rm uwsgi.*
+
+To start a new uwsgi process:
+
+> uwsgi --ini config/development.ini --daemonize uwsgi.log --callable app
+
+If you are running this app locally, and you have a vardb2 username and password,
+you can then submit queries using eg Postman or a VS extension such as REST Client, as shown in the examples below:
+
+GET http://yourname.phage.bcgsc.ca:8080/expression/matrices
+content-type: application/json
+username: your_username
+password: your_password
+
+GET http://yourname.phage.bcgsc.ca:8080/expression/matrices/libraries/tcga_brca_er_negative_n_brca_er_matrices_v9
+content-type: application/json
+username: your_username
+password: your_password
+
+
+The query below shows the expected format for the body of a percentile and kiqr query:
+
+POST http://yourname.phage.bcgsc.ca:8080/expression/percentile_and_kiqr/tcga_brca_er_negative_n_brca_er_matrices_v9
+content-type: application/json
+username: your_username
+password: your_password
+
+[{"gene_id":"TNMD|64102", "rpkm":0.5},{"gene_id":"TSPAN6|7105", "rpkm":1.2}]
+
+
+## Querying vardbmicro
+
+This microservice should be available at vardbmicro.bcgsc.ca. To query:
+
+POST http://vardbmicro.bcgsc.ca:8080/expression/percentile_and_kiqr/tcga_brca_er_negative_n_brca_er_matrices_v9
+content-type: application/json
+username: your_username
+password: your_password
+
+[{"gene_id":"TNMD|64102", "rpkm":0.5},{"gene_id":"TSPAN6|7105", "rpkm":1.2}]

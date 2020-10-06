@@ -1,9 +1,13 @@
-import pytest
-import timeit
 import json
+import timeit
+
+import pytest
+
 import vardb_expression_api.vardb_expression_api as vdbe_api
 from vardb_expression_api.expression_endpoints import validate_json
+
 from .conftest import TEST_MATRIX_ID
+import os
 
 
 MAX_QUERY_DURATION = 15
@@ -11,15 +15,16 @@ MAX_KIQR_CALC_TIME = 15
 
 FAKE_TEST_MATRIX_ID = 'not_real_matrix_id'
 
-SAMPLE_A_INPUT_NAME = 'ENSG00000000003'
+SAMPLE_A_INPUT_NAME = 'TSPAN6|7105'
 SAMPLE_A_INPUT_RPKM = 8.2072
-SAMPLE_A_ID = 'ENSG00000000003_TSPAN6|7105'
+SAMPLE_A_ID = 'TSPAN6|7105_hg19'
 SAMPLE_A_PERC = 1.30
 SAMPLE_A_KIQR = -1.00
+SAMPLE_A_ENS_ID = 'ENSG00000000003'
 
-SAMPLE_B_INPUT_NAME = 'ENSG00000000005'
+SAMPLE_B_INPUT_NAME = 'TNMD|64102'
 SAMPLE_B_INPUT_RPKM = 0.0233
-SAMPLE_B_ID = 'ENSG00000000005_TNMD|64102'
+SAMPLE_B_ID = 'TNMD|64102_hg19'
 SAMPLE_B_PERC = 20.47
 SAMPLE_B_KIQR = -0.33
 
@@ -45,6 +50,8 @@ def client():
     """ Provides access to the app """
     vdbe_api.app.config['TESTING'] = True
     with vdbe_api.app.test_client() as client:
+        client.environ_base['HTTP_USERNAME'] = os.environ['VDB_USER']
+        client.environ_base['HTTP_PASSWORD'] = os.environ['VDB_PASS']
         yield client
 
 
@@ -53,14 +60,16 @@ def session_client():
     """ Use for queries that take longer to run - run once, do multiple tests """
     vdbe_api.app.config['TESTING'] = True
     with vdbe_api.app.test_client() as client:
+        client.environ_base['HTTP_USERNAME'] = os.environ['VDB_USER']
+        client.environ_base['HTTP_PASSWORD'] = os.environ['VDB_PASS']
         yield client
 
 
 @pytest.fixture(scope='session')
 def pak_result(session_client):
-    """ Takes a relatively long time to run this query, and there are many tests on it,
-    so run once, do multiple tests on output. """
-    return session_client.post(f'/expression/percentile_and_kiqr/{TEST_MATRIX_ID}', json=TEST_JSON)
+    """Takes a relatively long time to run this query, and there are many tests on it,
+    so run once, do multiple tests on output."""
+    return session_client.post(f'/expression/gene-stats/{TEST_MATRIX_ID}', json=TEST_JSON)
 
 
 class TestLibraries:
@@ -126,13 +135,13 @@ class TestCalculations:
         json_ok = validate_json(json.loads(json_input))
         assert json_ok
 
-    def test_percentile_and_kiqr_success_status_code(self, pak_result):
+    def test_gene_stats_success_status_code(self, pak_result):
         assert pak_result.status_code == 200
 
-    def test_percentile_and_kiqr_success_got_num_expected_results(self, pak_result):
+    def test_gene_stats_success_got_num_expected_results(self, pak_result):
         assert len(pak_result.get_json()['result']) == 4
 
-    def test_percentile_and_kiqr_non_mapped_gene_reported(self, pak_result):
+    def test_gene_stats_non_mapped_gene_reported(self, pak_result):
         non_mapped_gene_result = [
             item
             for item in pak_result.get_json()['result']
@@ -142,7 +151,7 @@ class TestCalculations:
         assert non_mapped_gene_result['kiqr'] is None
         assert non_mapped_gene_result['mapped_gene_id'] == 'no mapped gene id found'
 
-    def test_percentile_and_kiqr_gene_not_in_coverage_reported(self, pak_result):
+    def test_gene_stats_gene_not_in_coverage_reported(self, pak_result):
         not_in_coverage_gene_result = [
             item
             for item in pak_result.get_json()['result']
@@ -150,12 +159,9 @@ class TestCalculations:
         ][0]
         assert not_in_coverage_gene_result['percentile'] is None
         assert not_in_coverage_gene_result['kiqr'] is None
-        assert (
-            not_in_coverage_gene_result['unique_mapped_gene_id_pair']
-            == 'no coverage data in this matrix'
-        )
+        assert not_in_coverage_gene_result['mapped_gene_id'] == 'no mapped gene id found'
 
-    def test_percentile_and_kiqr_results_correct_for_genes_in_coverage_sample_a(self, pak_result):
+    def test_gene_stats_results_correct_for_genes_in_coverage_sample_a(self, pak_result):
         gene_result = [
             item
             for item in pak_result.get_json()['result']
@@ -165,7 +171,7 @@ class TestCalculations:
         assert round(gene_result['kiqr'], 2) == SAMPLE_A_KIQR
         assert gene_result['unique_mapped_gene_id_pair'] == SAMPLE_A_ID
 
-    def test_percentile_and_kiqr_results_correct_for_genes_in_coverage_sample_b(self, pak_result):
+    def test_gene_stats_results_correct_for_genes_in_coverage_sample_b(self, pak_result):
         gene_result = [
             item
             for item in pak_result.get_json()['result']
@@ -175,9 +181,24 @@ class TestCalculations:
         assert round(gene_result['kiqr'], 2) == SAMPLE_B_KIQR
         assert gene_result['unique_mapped_gene_id_pair'] == SAMPLE_B_ID
 
-    def test_percentile_and_kiqr_runtime(self, client):
+
+class TestFindGeneId:
+    def test_no_match_runs_ok(self, client):
+        result = client.get(f"/expression/find-gene-id/{TEST_MATRIX_ID}/{FAKE_GENE_ID}")
+        assert result.get_json()['result'] == []
+
+    def test_matching_external_gene_id(self, client):
+        result = client.get(f"/expression/find-gene-id/{TEST_MATRIX_ID}/{SAMPLE_A_INPUT_NAME}")
+        assert result.get_json()['result'] == [{'gene_id': SAMPLE_A_ID}]
+
+    def test_matching_cross_referenced_gene_id(self, client):
+        result = client.get(f"/expression/find-gene-id/{TEST_MATRIX_ID}/{SAMPLE_A_ENS_ID}")
+        assert result.get_json()['result'] == [{'gene_id': SAMPLE_A_ID}]
+
+    def test_find_gene_id_runtime(self, client):
         start = timeit.default_timer()
-        client.get(f"""/expression/percentile_and_kiqr/{TEST_MATRIX_ID}/{TEST_JSON}""")
+        result = client.get(f"/expression/find-gene-id/{TEST_MATRIX_ID}/{SAMPLE_A_ENS_ID}")
         stop = timeit.default_timer()
         duration = stop - start
-        assert duration < MAX_KIQR_CALC_TIME
+        assert result.status_code == 200
+        assert duration < MAX_QUERY_DURATION
