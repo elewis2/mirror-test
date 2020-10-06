@@ -4,7 +4,6 @@ Handles authentication.
 
 import json
 import os
-
 import jwt as pyjwt
 import requests
 from flask import Blueprint, abort, request
@@ -29,9 +28,13 @@ def get_token():
     Gets an authorization token from keycloak.
     """
     url = keycloak_config['url']
-    request_data = json.loads(request.data.decode('utf-8'))
-    username = request_data['username']
-    password = request_data['password']
+    try:
+        request_data = json.loads(request.data.decode('utf-8'))
+        username = request_data['username']
+        password = request_data['password']
+    except ValueError as e:
+        abort(404, description=str(e))
+
     response = requests.post(
         url,
         headers={
