@@ -26,14 +26,15 @@ def set_conn():
     """
     Creates a connection to the database and adds it to persistent object storage.
     """
-    password = os.environ['VARDBWEB_PASS']
+    username = os.environ.get('VARDB_DB_USER', config.DEFAULT_USERNAME)
+    password = os.environ['VARDB_DB_PASS']
 
     tr_url = URL(
         host=config.DEFAULT_HOST,
         port=config.DEFAULT_PORT,
         database=config.DEFAULT_DATABASE,
         drivername=config.DEFAULT_DRIVERNAME,
-        username=config.DEFAULT_USERNAME,
+        username=username,
         password=password,
     )
 
