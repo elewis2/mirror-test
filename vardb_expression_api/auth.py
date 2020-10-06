@@ -3,6 +3,7 @@ import requests
 from vardb_expression_api import config
 import jwt as pyjwt
 import os
+import json
 
 if os.environ.get('VARDBMICRO_ENV', False) == 'DEV':
     keycloak_config = config.DEV_KEYCLOAK
@@ -12,15 +13,15 @@ else:
 bp = Blueprint('auth_endpoints', __name__, url_prefix='/auth')
 
 
-@bp.route('/get_token', methods=['POST'])
+@bp.route('/get-token', methods=['POST'])
 def get_token():
     """
     Gets an authorization token from keycloak.
     """
     url = keycloak_config['url']
-
-    username = request.headers['username']
-    password = request.headers['password']
+    request_data = json.loads(request.data.decode('utf-8'))
+    username = request_data['username']
+    password = request_data['password']
     response = requests.post(
         url,
         headers={
