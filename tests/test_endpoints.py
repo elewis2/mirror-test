@@ -51,9 +51,9 @@ def client():
     vdbe_api.app.config['TESTING'] = True
     with vdbe_api.app.test_client() as client:
         data = {'username': os.environ['API_USER'], 'password': os.environ['API_PASS']}
-        client.environ_base['HTTP_AUTHORIZATION'] = client.post(
-            'auth/get-token', json=data
-        ).data.decode('utf-8')
+        client.environ_base['HTTP_AUTHORIZATION'] = client.post('token', json=data).data.decode(
+            'utf-8'
+        )
         yield client
 
 
@@ -63,9 +63,9 @@ def session_client():
     vdbe_api.app.config['TESTING'] = True
     with vdbe_api.app.test_client() as client:
         data = {'username': os.environ['API_USER'], 'password': os.environ['API_PASS']}
-        client.environ_base['HTTP_AUTHORIZATION'] = client.post(
-            'auth/get-token', json=data
-        ).data.decode('utf-8')
+        client.environ_base['HTTP_AUTHORIZATION'] = client.post('token', json=data).data.decode(
+            'utf-8'
+        )
         yield client
 
 
