@@ -16,6 +16,10 @@ if os.environ.get('VARDBMICRO_ENV', False) == 'DEV':
 else:
     keycloak_config = config.PROD_KEYCLOAK
 
+keycloak_keyfile = open(keycloak_config['keyfile'], 'r')
+keycloak_key = keycloak_keyfile.read()
+keycloak_keyfile.close()
+
 bp = Blueprint('auth_endpoints', __name__, url_prefix='/auth')
 
 
@@ -60,9 +64,6 @@ def validate_token(request):
     Confirms that the token passed in the auth field is legitimate and gets the associated
     user data."""
     try:
-        with open(keycloak_config['keyfile'], 'r') as fh:
-            keycloak_key = fh.read()
-
         # decode the token
         content = pyjwt.decode(
             request.headers.get('Authorization'),
