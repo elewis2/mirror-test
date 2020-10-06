@@ -26,7 +26,7 @@ from vardb_expression_api.percentile_and_kiqr_logic import (
     map_input_genes_to_matrix_genes,
 )
 
-bp = Blueprint('expression_endpoints', __name__, url_prefix='/expression')
+blueprint = Blueprint('expression_endpoints', __name__, url_prefix='/expression')
 
 
 GENE_ID_AND_RPKM_SCHEMA = {
@@ -133,7 +133,7 @@ def verify_matrix_id(conn, matrix_id):
     return matrix_id_found
 
 
-@bp.route('/matrices', methods=['GET'])
+@blueprint.route('/matrices', methods=['GET'])
 def get_matrices():
     """
     Gets the list of matrices currently in the db.
@@ -183,7 +183,7 @@ def check_matrix_access(token, matrix_id):
     )
 
 
-@bp.route('/<string:matrix_id>/libraries', methods=['GET'])
+@blueprint.route('/<string:matrix_id>/libraries', methods=['GET'])
 def get_libraries_for_matrix(matrix_id):
     """
     Gets the list of libraries in the matrix with the specified id.
@@ -221,7 +221,7 @@ def get_libraries_for_matrix(matrix_id):
     return db.jsonify_result(libraries_for_matrix)
 
 
-@bp.route('/<string:matrix_id>/genes', methods=['GET'])
+@blueprint.route('/<string:matrix_id>/genes', methods=['GET'])
 def get_genes_for_matrix(matrix_id):
     """
     Gets the list of genes in the matrix with the specified id.
@@ -244,7 +244,7 @@ def get_genes_for_matrix(matrix_id):
         abort(404, description='matrix id not found')
 
 
-@bp.route('/gene-stats/<string:matrix_id>', methods=['POST'])
+@blueprint.route('/gene-stats/<string:matrix_id>', methods=['POST'])
 def gene_stats(matrix_id):
     """
     Gets the percentile and kiqr for each gene and rpkm in an input list of gene ids
@@ -287,7 +287,7 @@ def gene_stats(matrix_id):
         return db.jsonify_result(output)
 
 
-@bp.route('/find-gene-id/<string:matrix_id>/<string:gene_id>', methods=['GET'])
+@blueprint.route('/find-gene-id/<string:matrix_id>/<string:gene_id>', methods=['GET'])
 def find_gene_id(matrix_id, gene_id):
     """
     Gets the id of the gene in the matrix corresponding to the input gene id, if any.

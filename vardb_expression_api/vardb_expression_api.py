@@ -1,4 +1,4 @@
-"""Provides an interface with vardb."""
+"""Provides main app entrypoint."""
 from argparse_env import Action
 from flask import Flask
 from vardb_schema.tools.parsers import get_parser
@@ -6,8 +6,8 @@ from vardb_schema.tools.parsers import get_parser
 from vardb_expression_api import auth, expression_endpoints
 
 app = Flask(__name__)
-app.register_blueprint(auth.bp)
-app.register_blueprint(expression_endpoints.bp)
+app.register_blueprint(auth.blueprint)
+app.register_blueprint(expression_endpoints.blueprint)
 app.add_url_rule('/', 'matrices', expression_endpoints.get_matrices)
 
 

@@ -20,10 +20,10 @@ keycloak_keyfile = open(keycloak_config['keyfile'], 'r')
 keycloak_key = keycloak_keyfile.read()
 keycloak_keyfile.close()
 
-bp = Blueprint('auth_endpoints', __name__)
+blueprint = Blueprint('auth_endpoints', __name__)
 
 
-@bp.route('/token', methods=['POST'])
+@blueprint.route('/token', methods=['POST'])
 def get_token():
     """
     Gets an authorization token from keycloak.
