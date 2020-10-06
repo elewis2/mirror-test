@@ -239,8 +239,8 @@ def get_genes_for_matrix(matrix_id):
         abort(404, description='matrix id not found')
 
 
-@bp.route('/percentile_and_kiqr/<string:matrix_id>', methods=['POST'])
-def percentile_and_kiqr(matrix_id):
+@bp.route('/gene-stats/<string:matrix_id>', methods=['POST'])
+def gene_stats(matrix_id):
     """
     Gets the percentile and kiqr for each gene and rpkm in an input list of gene ids
     and rpkms, for the given matrix id.
@@ -282,45 +282,65 @@ def percentile_and_kiqr(matrix_id):
         return db.jsonify_result(output)
 
 
-@bp.route('/percentile_and_kiqr_mapped/<string:matrix_id>', methods=['POST'])
-def percentile_and_kiqr_mapped(matrix_id):
+@bp.route('/find-gene-id/<string:matrix_id>/<string:gene_id>', methods=['GET'])
+def find_gene_id(matrix_id, gene_id):
     """
-    Gets the percentile and kiqr for each gene and rpkm in an input list of gene ids
-    and rpkms, for the given matrix id. Maps the input ids to the id type used in the
-    matrix, if different (ie ensembl to tcga format and vice versa)
+    Gets the id of the gene in the matrix corresponding to the input gene id, if any.
+    Checks for the gene id in the list of matrix genes where the external_gene_id
+    matches the input gene_id (eg 'ENS001' to 'ENS001.6_hg19'), or where the gene_id
+    in the list of matrix genes matches the input gene id via the gene_cross_reference table
+    (eg 'ENS001' to 'TGCA|13234_hg19').
 
     Args:
-        matrix_id: the id of the matrix with respect to which to get the percentile and
-        kiqr of the input gene id/rpkm pairs.
+        matrix_id: the id of the matrix to get the gene_id in
+        gene_id: the id of the gene to find in the matrix
 
     Returns:
-        the results of the percentile/kiqr calculation for each input gene-id/rpkm pair.
+        the id of the gene as it appears in the matrix definition.
     """
     token = validate_token(request)
-    json_input = request.get_json()
 
-    # if body is raw json
-    if isinstance(json_input, list):
-        validate_json(json_input)
-        df = pd.DataFrame.from_records(json_input)
-
-    # if body is bytes
-    else:
-        validate_json(json.loads(json_input))
-        df = pd.read_json(json_input)
     with db.Conn() as conn:
-        matrix_id_found = verify_matrix_id(conn, matrix_id)
-        if not matrix_id_found:
-            abort(404, description='matrix id not found')
+        verify_matrix_id(conn, matrix_id)
         check_matrix_access(token, matrix_id)
-        raw_input_tablename = f'raw_input_{matrix_id}'
-        put_gene_ids_and_rpkms_into_db(conn, raw_input_tablename, df)
-        session = get_session_id()
-        mapped_gene_ids = map_input_genes_to_matrix_genes(
-            conn, session, matrix_id, raw_input_tablename
-        )
-        output = get_percentile_and_kiqr(
-            conn, session, matrix_id, raw_input_tablename, mapped_gene_ids
-        )
+        match_in_same_genome_reference = conn.execute(
+            text(
+                f"""
+        SELECT
+            DISTINCT gene_id
+        FROM
+            expression_matrices.expression_matrix_genes
+            JOIN gene_info.gene_model ON (
+                gene_info.gene_model.id = expression_matrices.expression_matrix_genes.gene_id
+            )
+        WHERE
+            matrix_id = :matrix_id
+            AND gene_info.gene_model.external_gene_id = :gene_id;
+        """
+            ),
+            matrix_id=matrix_id,
+            gene_id=gene_id,
+        ).fetchall()
+        if match_in_same_genome_reference:
+            return db.jsonify_result(match_in_same_genome_reference)
 
-        return db.jsonify_result(output)
+        match_in_cross_reference = conn.execute(
+            text(
+                f"""
+        SELECT
+            DISTINCT gene_id
+        FROM
+            expression_matrices.expression_matrix_genes emg
+            JOIN gene_info.gene_cross_reference gcr ON (emg.gene_id = gcr.to_gene_id)
+            JOIN gene_info.gene_model gm ON (gcr.from_gene_id = gm.id)
+        WHERE
+            emg.matrix_id = :matrix_id
+            AND gm.external_gene_id = :gene_id;
+        """
+            ),
+            matrix_id=matrix_id,
+            gene_id=gene_id,
+        ).fetchall()
+        if match_in_cross_reference:
+            return db.jsonify_result(match_in_cross_reference)
+        return db.jsonify_result([])
