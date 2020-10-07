@@ -51,7 +51,7 @@ def get_token():
     )
 
     if response.status_code != 200:
-        response.raise_for_status()
+        abort(response.status_code, description=str(response.text))
     data = response.json()
 
     return data['access_token']
