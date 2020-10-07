@@ -6,18 +6,8 @@ import json
 import os
 import jwt as pyjwt
 import requests
-from flask import Blueprint, abort, request
+from flask import Blueprint, abort, request, current_app
 
-from vardb_expression_api import config
-
-if os.environ.get('VARDBMICRO_ENV', False) == 'DEV':
-    keycloak_config = config.DEV_KEYCLOAK
-else:
-    keycloak_config = config.PROD_KEYCLOAK
-
-keycloak_keyfile = open(keycloak_config['keyfile'], 'r')
-keycloak_key = keycloak_keyfile.read()
-keycloak_keyfile.close()
 
 blueprint = Blueprint('auth_endpoints', __name__)
 
@@ -27,7 +17,7 @@ def get_token():
     """
     Gets an authorization token from keycloak.
     """
-    url = keycloak_config['url']
+    url = current_app.keycloak_config['url']
     try:
         request_data = json.loads(request.data.decode('utf-8'))
         username = request_data['username']
@@ -44,7 +34,7 @@ def get_token():
         data={
             'username': username,
             'password': password,
-            'client_id': keycloak_config['client_id'],
+            'client_id': current_app.keycloak_config['client_id'],
             'grant_type': 'password',
         },
         verify=True,
@@ -65,10 +55,10 @@ def validate_token(request):
         # decode the token
         content = pyjwt.decode(
             request.headers.get('Authorization'),
-            keycloak_key,
+            current_app.keycloak_key,
             'utf-8',
             algorithms=['RS256'],
-            audience=keycloak_config['aud'],
+            audience=current_app.keycloak_config['aud'],
         )
         return content
     except Exception as e:
