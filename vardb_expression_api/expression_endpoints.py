@@ -288,15 +288,16 @@ def gene_stats_multiple(matrix_id):
 @blueprint.route('/<string:matrix_id>/genes/<string:gene_id>/stats', methods=['POST'])
 def gene_stats_single(matrix_id, gene_id):
     """
-    Gets the percentile and kiqr for each gene and rpkm in an input list of gene ids
-    and rpkms, for the given matrix id.
+    Gets the percentile and kiqr for a single gene.
+    The rpkm should be passed as a plain float (not in json).
 
     Args:
         matrix_id: the id of the matrix with respect to which to get the percentile and
         kiqr of the input gene id/rpkm pairs.
+        gene_id: the id of the gene to get the stats for
 
     Returns:
-        the results of the percentile/kiqr calculation for each input gene-id/rpkm pair.
+        the results of the percentile/kiqr calculation for the input gene-id/rpkm pair.
     """
     token = validate_token(request)
 
