@@ -2,10 +2,9 @@
 
 import os
 
-from flask import current_app, g, jsonify, request
+from flask import current_app, g, jsonify
 from sqlalchemy import create_engine
 from sqlalchemy.engine.url import URL
-
 from vardb_expression_api import config
 
 
