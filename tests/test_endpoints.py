@@ -38,7 +38,6 @@ TEST_JSON_INPUT = [
     {"gene_id": GENE_ID_NOT_EXPECTED_IN_COVERAGE, "rpkm": 0.34},
 ]
 
-TEST_JSON = json.dumps(TEST_JSON_INPUT)
 
 # GENE_ID_NOT_EXPECTED_IN_COVERAGE is a real gene_id that is expected to be found in
 # vardb_schema's gene_models table but is not expected in the gene list for
@@ -73,7 +72,7 @@ def session_client():
 def pak_result(session_client):
     """Takes a relatively long time to run this query, and there are many tests on it,
     so run once, do multiple tests on output."""
-    return session_client.post(f'/matrices/{TEST_MATRIX_ID}/stats', json=TEST_JSON)
+    return session_client.post(f'/matrices/{TEST_MATRIX_ID}/stats', json=TEST_JSON_INPUT)
 
 
 class TestLibraries:

@@ -259,13 +259,8 @@ def gene_stats_multiple(matrix_id):
     """
     token = validate_token(request)
     json_input = request.get_json()
-    if not json_input:
-        json_input = request.data.decode('utf-8')
-
-    # TODO: not working for some reason. fix as part of VDB-1004
-    # validate_json(json.loads(json_input))
-
-    df = pd.read_json(json_input)
+    validate_json(json_input)
+    df = pd.DataFrame(json_input)
 
     with db.Conn() as conn:
         matrix_id_found = verify_matrix_id(conn, matrix_id)
