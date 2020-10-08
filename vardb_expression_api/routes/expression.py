@@ -8,14 +8,6 @@ from flask import Blueprint, abort, request
 from jsonschema import validate
 from jsonschema.exceptions import ValidationError
 from sqlalchemy import text
-from vardb_schema.tables.expression_matrix_tables import (
-    ExpressionMatrices,
-    ExpressionMatrixGenes,
-    ExpressionMatrixLibraries,
-)
-from vardb_schema.tables.metadata import Library
-from vardb_schema.tools.load_tools import full_name
-
 from vardb_expression_api import db
 from vardb_expression_api.auth import validate_token
 from vardb_expression_api.db.expression import (
@@ -23,10 +15,17 @@ from vardb_expression_api.db.expression import (
     put_gene_ids_and_rpkms_into_db,
     verify_matrix_id,
 )
-from vardb_expression_api.percentile_and_kiqr_logic import (
+from vardb_expression_api.db.stats import (
     get_percentile_and_kiqr,
     map_input_genes_to_matrix_gene_versions,
 )
+from vardb_schema.tables.expression_matrix_tables import (
+    ExpressionMatrices,
+    ExpressionMatrixGenes,
+    ExpressionMatrixLibraries,
+)
+from vardb_schema.tables.metadata import Library
+from vardb_schema.tools.load_tools import full_name
 
 blueprint = Blueprint('expression_endpoints', __name__, url_prefix='/matrices')
 

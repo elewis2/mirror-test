@@ -19,7 +19,7 @@ Where an input gene name maps to more than one gene name in the matrix, each uni
 Where more than one input gene name maps to a single gene name in the matrix, each unique pair is
     included in the output.
 
- """
+"""
 from vardb_schema.tables.expression_matrix_tables import (
     ExpressionMatrixCoverageValues,
     ExpressionMatrixRpkmQuartiles,
