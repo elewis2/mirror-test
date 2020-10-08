@@ -26,7 +26,7 @@ from vardb_expression_api.percentile_and_kiqr_logic import (
     map_input_genes_to_matrix_genes,
 )
 
-blueprint = Blueprint('expression_endpoints', __name__, url_prefix='/expression')
+blueprint = Blueprint('expression_endpoints', __name__, url_prefix='/matrices')
 
 
 GENE_ID_AND_RPKM_SCHEMA = {
@@ -133,7 +133,7 @@ def verify_matrix_id(conn, matrix_id):
     return matrix_id_found
 
 
-@blueprint.route('/matrices', methods=['GET'])
+@blueprint.route('', methods=['GET'])
 def get_matrices():
     """
     Gets the list of matrices currently in the db.
@@ -244,8 +244,8 @@ def get_genes_for_matrix(matrix_id):
         abort(404, description='matrix id not found')
 
 
-@blueprint.route('/gene-stats/<string:matrix_id>', methods=['POST'])
-def gene_stats(matrix_id):
+@blueprint.route('/<string:matrix_id>/stats', methods=['POST'])
+def gene_stats_multiple(matrix_id):
     """
     Gets the percentile and kiqr for each gene and rpkm in an input list of gene ids
     and rpkms, for the given matrix id.
@@ -259,16 +259,9 @@ def gene_stats(matrix_id):
     """
     token = validate_token(request)
     json_input = request.get_json()
+    validate_json(json_input)
+    df = pd.DataFrame(json_input)
 
-    # if body is raw json
-    if isinstance(json_input, list):
-        validate_json(json_input)
-        df = pd.DataFrame.from_records(json_input)
-
-    # if body is bytes
-    else:
-        validate_json(json.loads(json_input))
-        df = pd.read_json(json_input)
     with db.Conn() as conn:
         matrix_id_found = verify_matrix_id(conn, matrix_id)
         if not matrix_id_found:
@@ -287,7 +280,48 @@ def gene_stats(matrix_id):
         return db.jsonify_result(output)
 
 
-@blueprint.route('/find-gene-id/<string:matrix_id>/<string:gene_id>', methods=['GET'])
+@blueprint.route('/<string:matrix_id>/genes/<string:gene_id>/stats', methods=['POST'])
+def gene_stats_single(matrix_id, gene_id):
+    """
+    Gets the percentile and kiqr for a single gene.
+    The rpkm should be passed as a plain float (not in json).
+
+    Args:
+        matrix_id: the id of the matrix with respect to which to get the percentile and
+        kiqr of the input gene id/rpkm pairs.
+        gene_id: the id of the gene to get the stats for
+
+    Returns:
+        the results of the percentile/kiqr calculation for the input gene-id/rpkm pair.
+    """
+    token = validate_token(request)
+
+    try:
+        rpkm = float(request.data.decode('utf-8'))
+    except ValueError as ve:
+        abort(400, description=str(ve))
+
+    df = pd.DataFrame([{'gene_id': gene_id, 'rpkm': rpkm}])
+
+    with db.Conn() as conn:
+        matrix_id_found = verify_matrix_id(conn, matrix_id)
+        if not matrix_id_found:
+            abort(404, description='matrix id not found')
+
+        check_matrix_access(token, matrix_id)
+        raw_input_tablename = f'raw_input_{matrix_id}'
+        session = get_session_id()
+        put_gene_ids_and_rpkms_into_db(conn, raw_input_tablename, df)
+        mapped_gene_ids = map_input_genes_to_matrix_gene_versions(
+            conn, session, matrix_id, raw_input_tablename
+        )
+        output = get_percentile_and_kiqr(
+            conn, session, matrix_id, raw_input_tablename, mapped_gene_ids
+        )
+        return db.jsonify_result(output)
+
+
+@blueprint.route('/<string:matrix_id>/gene-mapping/<string:gene_id>', methods=['GET'])
 def find_gene_id(matrix_id, gene_id):
     """
     Gets the id of the gene in the matrix corresponding to the input gene id, if any.

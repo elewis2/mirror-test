@@ -38,7 +38,6 @@ TEST_JSON_INPUT = [
     {"gene_id": GENE_ID_NOT_EXPECTED_IN_COVERAGE, "rpkm": 0.34},
 ]
 
-TEST_JSON = json.dumps(TEST_JSON_INPUT)
 
 # GENE_ID_NOT_EXPECTED_IN_COVERAGE is a real gene_id that is expected to be found in
 # vardb_schema's gene_models table but is not expected in the gene list for
@@ -73,32 +72,32 @@ def session_client():
 def pak_result(session_client):
     """Takes a relatively long time to run this query, and there are many tests on it,
     so run once, do multiple tests on output."""
-    return session_client.post(f'/expression/gene-stats/{TEST_MATRIX_ID}', json=TEST_JSON)
+    return session_client.post(f'/matrices/{TEST_MATRIX_ID}/stats', json=TEST_JSON_INPUT)
 
 
 class TestLibraries:
     def test_library_result_status_code_for_success(self, client):
-        result = client.get(f'/expression/{TEST_MATRIX_ID}/libraries')
+        result = client.get(f'/matrices/{TEST_MATRIX_ID}/libraries')
         assert result.status_code == 200
 
     def test_library_result_count_for_failure(self, client):
-        result = client.get(f'/expression/{FAKE_TEST_MATRIX_ID}/libraries')
+        result = client.get(f'/matrices/{FAKE_TEST_MATRIX_ID}/libraries')
         assert result.status_code == 404
 
     def test_library_check_keys(self, client):
-        library_json = client.get(f'/expression/{TEST_MATRIX_ID}/libraries').get_json()
+        library_json = client.get(f'/matrices/{TEST_MATRIX_ID}/libraries').get_json()
         row = library_json['result'][0]
         assert len(row) == 2
         assert 'id' in row
         assert 'library_name' in row
 
     def test_library_result_count(self, client):
-        library_json = client.get(f'/expression/{TEST_MATRIX_ID}/libraries').get_json()
+        library_json = client.get(f'/matrices/{TEST_MATRIX_ID}/libraries').get_json()
         assert len(library_json['result']) == 386
 
     def test_library_check_runtime(self, client):
         start = timeit.default_timer()
-        result = client.get(f'/expression/{TEST_MATRIX_ID}/libraries')
+        result = client.get(f'/matrices/{TEST_MATRIX_ID}/libraries')
         stop = timeit.default_timer()
         duration = stop - start
         assert result.status_code == 200
@@ -107,26 +106,26 @@ class TestLibraries:
 
 class TestGenes:
     def test_gene_result_status_code_for_success(self, client):
-        gene_result = client.get(f'/expression/{TEST_MATRIX_ID}/genes')
+        gene_result = client.get(f'/matrices/{TEST_MATRIX_ID}/genes')
         assert gene_result.status_code == 200
 
     def test_gene_result_status_code_for_failure(self, client):
-        result = client.get(f'/expression/{FAKE_TEST_MATRIX_ID}/genes')
+        result = client.get(f'/matrices/{FAKE_TEST_MATRIX_ID}/genes')
         assert result.status_code == 404
 
     def test_gene_result_check_keys(self, client):
-        gene_json = client.get(f'/expression/{TEST_MATRIX_ID}/genes').get_json()
+        gene_json = client.get(f'/matrices/{TEST_MATRIX_ID}/genes').get_json()
         row = gene_json['result'][0]
         assert len(row) == 1
         assert 'gene_id' in row
 
     def test_gene_result_count(self, client):
-        gene_json = client.get(f'/expression/{TEST_MATRIX_ID}/genes').get_json()
+        gene_json = client.get(f'/matrices/{TEST_MATRIX_ID}/genes').get_json()
         assert len(gene_json['result']) == 19470
 
     def test_gene_check_runtime(self, client):
         start = timeit.default_timer()
-        result = client.get(f'/expression/{TEST_MATRIX_ID}/genes')
+        result = client.get(f'/matrices/{TEST_MATRIX_ID}/genes')
         stop = timeit.default_timer()
         duration = stop - start
         assert result.status_code == 200
@@ -188,20 +187,20 @@ class TestCalculations:
 
 class TestFindGeneId:
     def test_no_match_runs_ok(self, client):
-        result = client.get(f"/expression/find-gene-id/{TEST_MATRIX_ID}/{FAKE_GENE_ID}")
+        result = client.get(f"/matrices/{TEST_MATRIX_ID}/gene-mapping/{FAKE_GENE_ID}")
         assert result.get_json()['result'] == []
 
     def test_matching_external_gene_id(self, client):
-        result = client.get(f"/expression/find-gene-id/{TEST_MATRIX_ID}/{SAMPLE_A_INPUT_NAME}")
+        result = client.get(f"/matrices/{TEST_MATRIX_ID}/gene-mapping/{SAMPLE_A_INPUT_NAME}")
         assert result.get_json()['result'] == [{'gene_id': SAMPLE_A_ID}]
 
     def test_matching_cross_referenced_gene_id(self, client):
-        result = client.get(f"/expression/find-gene-id/{TEST_MATRIX_ID}/{SAMPLE_A_ENS_ID}")
+        result = client.get(f"/matrices/{TEST_MATRIX_ID}/gene-mapping/{SAMPLE_A_ENS_ID}")
         assert result.get_json()['result'] == [{'gene_id': SAMPLE_A_ID}]
 
     def test_find_gene_id_runtime(self, client):
         start = timeit.default_timer()
-        result = client.get(f"/expression/find-gene-id/{TEST_MATRIX_ID}/{SAMPLE_A_ENS_ID}")
+        result = client.get(f"/matrices/{TEST_MATRIX_ID}/gene-mapping/{SAMPLE_A_ENS_ID}")
         stop = timeit.default_timer()
         duration = stop - start
         assert result.status_code == 200
