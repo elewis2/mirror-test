@@ -166,7 +166,7 @@ password: your_password
 
 This microservice should be available at vardbmicro.bcgsc.ca. To query:
 
-POST http://vardbmicro.bcgsc.ca:8080/expression/percentile_and_kiqr/tcga_brca_er_negative_n_brca_er_matrices_v9
+POST https://vardbmicro.bcgsc.ca/expression/gene-stats/tcga_brca_er_negative_n_brca_er_matrices_v9
 content-type: application/json
 username: your_username
 password: your_password

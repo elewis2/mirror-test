@@ -1,7 +1,8 @@
+"""
+Provides the expression endpoints.
+ """
+
 import json
-import os
-import subprocess
-import tempfile
 import uuid
 
 import pandas as pd
@@ -17,14 +18,15 @@ from vardb_schema.tables.expression_matrix_tables import (
 from vardb_schema.tables.metadata import Library
 from vardb_schema.tools.load_tools import full_name
 
-from vardb_expression_api import config, db
+from vardb_expression_api import db
+from vardb_expression_api.auth import validate_token
 from vardb_expression_api.percentile_and_kiqr_logic import (
     get_percentile_and_kiqr,
     map_input_genes_to_matrix_gene_versions,
     map_input_genes_to_matrix_genes,
 )
 
-bp = Blueprint('expression_endpoints', __name__, url_prefix='/expression')
+blueprint = Blueprint('expression_endpoints', __name__, url_prefix='/expression')
 
 
 GENE_ID_AND_RPKM_SCHEMA = {
@@ -131,7 +133,7 @@ def verify_matrix_id(conn, matrix_id):
     return matrix_id_found
 
 
-@bp.route('/matrices', methods=['GET'])
+@blueprint.route('/matrices', methods=['GET'])
 def get_matrices():
     """
     Gets the list of matrices currently in the db.
@@ -144,7 +146,44 @@ def get_matrices():
     return db.jsonify_result(matrix_names)
 
 
-@bp.route('/<string:matrix_id>/libraries', methods=['GET'])
+def check_matrix_access(token, matrix_id):
+    realm_access_roles = token['realm_access']['roles']
+    if 'vardb' in realm_access_roles:
+        return
+    conn = db.get_conn()
+    matrix_project_ids = conn.execute(
+        text(
+            f"""
+        SELECT
+            DISTINCT project_id
+        FROM
+            expression_matrices.expression_matrix_libraries
+            JOIN metadata.library ON (
+                expression_matrices.expression_matrix_libraries.library_id = metadata.library.id)
+        WHERE
+            matrix_id = :matrix_id
+            """
+        ),
+        matrix_id=matrix_id,
+    ).fetchall()
+    if not matrix_project_ids:
+        abort(404, description=f"no data found for this matrix id")
+    matrix_project_ids = [item[0] for item in matrix_project_ids]
+    if 'gtex_dart' in realm_access_roles and matrix_project_ids == ['gtex']:
+        return
+    if 'tcga_dart' in realm_access_roles and matrix_project_ids == ['tcga']:
+        return
+    if 'pog_posix' in realm_access_roles and matrix_project_ids == ['pog']:
+        return
+    abort(
+        403,
+        description=f"""You don't have authorization to view data for this project.
+        If you think you should be able to view this data, check that your keycloak roles are up to date.
+        Projects included are {matrix_project_ids}""",
+    )
+
+
+@blueprint.route('/<string:matrix_id>/libraries', methods=['GET'])
 def get_libraries_for_matrix(matrix_id):
     """
     Gets the list of libraries in the matrix with the specified id.
@@ -156,29 +195,33 @@ def get_libraries_for_matrix(matrix_id):
         (json): a list of ids and names for the libraries in the matrix
 
     """
+    token = validate_token(request)
+
     conn = db.get_conn()
 
     matrix_id_found = verify_matrix_id(conn, matrix_id)
-    if matrix_id_found:
-        stmt = text(
-            f"""SELECT
-            DISTINCT { full_name(Library) }.id,
-            { full_name(Library) }.library_name
-        FROM
-            { full_name(ExpressionMatrixLibraries) },
-            { full_name(Library) }
-        WHERE
-            matrix_id = :m_id
-            AND { full_name(ExpressionMatrixLibraries) }.library_id = { full_name(Library) }.id;
-        """
-        )
-        libraries_for_matrix = conn.execute(stmt, m_id=matrix_id).fetchall()
-        return db.jsonify_result(libraries_for_matrix)
-    else:
+    if not matrix_id_found:
         abort(404, description='matrix id not found')
 
+    check_matrix_access(token, matrix_id)
 
-@bp.route('/<string:matrix_id>/genes', methods=['GET'])
+    stmt = text(
+        f"""SELECT
+        DISTINCT { full_name(Library) }.id,
+        { full_name(Library) }.library_name
+    FROM
+        { full_name(ExpressionMatrixLibraries) },
+        { full_name(Library) }
+    WHERE
+        matrix_id = :m_id
+        AND { full_name(ExpressionMatrixLibraries) }.library_id = { full_name(Library) }.id;
+    """
+    )
+    libraries_for_matrix = conn.execute(stmt, m_id=matrix_id).fetchall()
+    return db.jsonify_result(libraries_for_matrix)
+
+
+@blueprint.route('/<string:matrix_id>/genes', methods=['GET'])
 def get_genes_for_matrix(matrix_id):
     """
     Gets the list of genes in the matrix with the specified id.
@@ -201,7 +244,7 @@ def get_genes_for_matrix(matrix_id):
         abort(404, description='matrix id not found')
 
 
-@bp.route('/gene-stats/<string:matrix_id>', methods=['POST'])
+@blueprint.route('/gene-stats/<string:matrix_id>', methods=['POST'])
 def gene_stats(matrix_id):
     """
     Gets the percentile and kiqr for each gene and rpkm in an input list of gene ids
@@ -214,6 +257,7 @@ def gene_stats(matrix_id):
     Returns:
         the results of the percentile/kiqr calculation for each input gene-id/rpkm pair.
     """
+    token = validate_token(request)
     json_input = request.get_json()
 
     # if body is raw json
@@ -226,8 +270,12 @@ def gene_stats(matrix_id):
         validate_json(json.loads(json_input))
         df = pd.read_json(json_input)
     with db.Conn() as conn:
+        matrix_id_found = verify_matrix_id(conn, matrix_id)
+        if not matrix_id_found:
+            abort(404, description='matrix id not found')
+
+        check_matrix_access(token, matrix_id)
         raw_input_tablename = f'raw_input_{matrix_id}'
-        verify_matrix_id(conn, matrix_id)
         session = get_session_id()
         put_gene_ids_and_rpkms_into_db(conn, raw_input_tablename, df)
         mapped_gene_ids = map_input_genes_to_matrix_gene_versions(
@@ -239,7 +287,7 @@ def gene_stats(matrix_id):
         return db.jsonify_result(output)
 
 
-@bp.route('/find-gene-id/<string:matrix_id>/<string:gene_id>', methods=['GET'])
+@blueprint.route('/find-gene-id/<string:matrix_id>/<string:gene_id>', methods=['GET'])
 def find_gene_id(matrix_id, gene_id):
     """
     Gets the id of the gene in the matrix corresponding to the input gene id, if any.
@@ -249,14 +297,17 @@ def find_gene_id(matrix_id, gene_id):
     (eg 'ENS001' to 'TGCA|13234_hg19').
 
     Args:
-        matrix_id: the id of the matrix with respect to which to get the percentile and
-        kiqr of the input gene id/rpkm pairs.
+        matrix_id: the id of the matrix to get the gene_id in
+        gene_id: the id of the gene to find in the matrix
 
     Returns:
-        the results of the percentile/kiqr calculation for each input gene-id/rpkm pair.
+        the id of the gene as it appears in the matrix definition.
     """
+    token = validate_token(request)
+
     with db.Conn() as conn:
         verify_matrix_id(conn, matrix_id)
+        check_matrix_access(token, matrix_id)
         match_in_same_genome_reference = conn.execute(
             text(
                 f"""

@@ -2,7 +2,7 @@ venv/
 
 *.pyc
 __pycache__/
-
+.vscode/
 instance/
 
 .pytest_cache/
@@ -19,3 +19,5 @@ sqlformatter.sql
 
 uwsgi.*
 *.http
+*.log
+*.cert
