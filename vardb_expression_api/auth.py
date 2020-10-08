@@ -3,11 +3,10 @@ Handles authentication.
  """
 
 import json
-import os
+
 import jwt as pyjwt
 import requests
-from flask import Blueprint, abort, request, current_app
-
+from flask import Blueprint, abort, current_app, request
 
 blueprint = Blueprint('auth_endpoints', __name__)
 

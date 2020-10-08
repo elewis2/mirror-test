@@ -1,15 +1,16 @@
 """Provides main app entrypoint."""
+import os
+
 from argparse_env import Action
 from flask import Flask
-import os
 from vardb_schema.tools.parsers import get_parser
 
-from vardb_expression_api import auth, expression_endpoints, config
+from vardb_expression_api import auth, config
+from vardb_expression_api.routes import expression
 
 app = Flask(__name__)
 app.register_blueprint(auth.blueprint)
-app.register_blueprint(expression_endpoints.blueprint)
-app.add_url_rule('/', 'matrices', expression_endpoints.get_matrices)
+app.register_blueprint(expression.blueprint)
 
 
 if os.environ.get('VARDBMICRO_ENV', False) == 'DEV':
@@ -35,6 +36,5 @@ if __name__ == '__main__':
     app.config.from_mapping(
         SECRET_KEY='dev', FLASK_ENV=flask_args.flask_env, FLASK_APP='vardb_expression_api'
     )
-    app.add_url_rule('/', 'matrices', expression_endpoints.get_matrices)
 
     app.run(host=flask_args.hostname, port=flask_args.flask_port)
