@@ -36,6 +36,5 @@ if __name__ == '__main__':
         SECRET_KEY='dev', FLASK_ENV=flask_args.flask_env, FLASK_APP='vardb_expression_api'
     )
     app.add_url_rule('/', 'matrices', expression_endpoints.get_matrices)
-    # app.logger.info(f'will run on host: {flask_args.hostname} port: {flask_args.flask_port}')
 
     app.run(host=flask_args.hostname, port=flask_args.flask_port)
