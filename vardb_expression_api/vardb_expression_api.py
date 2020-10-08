@@ -5,11 +5,11 @@ from argparse_env import Action
 from flask import Flask
 from vardb_schema.tools.parsers import get_parser
 
-from vardb_expression_api import auth, config
-from vardb_expression_api.routes import expression
+from vardb_expression_api import config
+from vardb_expression_api.routes import expression, token
 
 app = Flask(__name__)
-app.register_blueprint(auth.blueprint)
+app.register_blueprint(token.blueprint)
 app.register_blueprint(expression.blueprint)
 
 
