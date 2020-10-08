@@ -3,7 +3,7 @@ import os
 import timeit
 
 import pytest
-import vardb_expression_api.vardb_expression_api as vdbe_api
+import vardb_expression_api.main as vdbe_api
 from vardb_expression_api.routes.expression import validate_json
 
 from .conftest import TEST_MATRIX_ID
