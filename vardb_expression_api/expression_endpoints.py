@@ -258,8 +258,12 @@ def gene_stats_multiple(matrix_id):
         the results of the percentile/kiqr calculation for each input gene-id/rpkm pair.
     """
     token = validate_token(request)
-    json_input = request.data.decode('utf-8')
-    validate_json(json.loads(json_input))
+    json_input = request.get_json()
+    if not json_input:
+        json_input = request.data.decode('utf-8')
+
+    # TODO: not working for some reason. fix as part of VDB-1004
+    # validate_json(json.loads(json_input))
 
     df = pd.read_json(json_input)
 
