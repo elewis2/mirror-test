@@ -1,5 +1,6 @@
 import os
 import timeit
+from http import HTTPStatus
 
 import pytest
 import vardb_expression_api.main as vdbe_api
@@ -81,11 +82,11 @@ def pak_result_single_input(session_client):
 class TestLibraries:
     def test_library_result_status_code_for_success(self, client):
         result = client.get(f'/matrices/{TEST_MATRIX_ID}/libraries')
-        assert result.status_code == 200
+        assert result.status_code == HTTPStatus.OK
 
     def test_library_result_count_for_failure(self, client):
         result = client.get(f'/matrices/{FAKE_TEST_MATRIX_ID}/libraries')
-        assert result.status_code == 404
+        assert result.status_code == HTTPStatus.NOT_FOUND
 
     def test_library_check_keys(self, client):
         library_json = client.get(f'/matrices/{TEST_MATRIX_ID}/libraries').get_json()
@@ -103,18 +104,18 @@ class TestLibraries:
         result = client.get(f'/matrices/{TEST_MATRIX_ID}/libraries')
         stop = timeit.default_timer()
         duration = stop - start
-        assert result.status_code == 200
+        assert result.status_code == HTTPStatus.OK
         assert duration < MAX_QUERY_DURATION
 
 
 class TestGenes:
     def test_gene_result_status_code_for_success(self, client):
         gene_result = client.get(f'/matrices/{TEST_MATRIX_ID}/genes')
-        assert gene_result.status_code == 200
+        assert gene_result.status_code == HTTPStatus.OK
 
     def test_gene_result_status_code_for_failure(self, client):
         result = client.get(f'/matrices/{FAKE_TEST_MATRIX_ID}/genes')
-        assert result.status_code == 404
+        assert result.status_code == HTTPStatus.NOT_FOUND
 
     def test_gene_result_check_keys(self, client):
         gene_json = client.get(f'/matrices/{TEST_MATRIX_ID}/genes').get_json()
@@ -131,13 +132,13 @@ class TestGenes:
         result = client.get(f'/matrices/{TEST_MATRIX_ID}/genes')
         stop = timeit.default_timer()
         duration = stop - start
-        assert result.status_code == 200
+        assert result.status_code == HTTPStatus.OK
         assert duration < MAX_QUERY_DURATION
 
 
 class TestCalculationsOnMultipleInputs:
     def test_gene_stats_success_status_code(self, pak_result_multiple_inputs):
-        assert pak_result_multiple_inputs.status_code == 200
+        assert pak_result_multiple_inputs.status_code == HTTPStatus.OK
 
     def test_gene_stats_success_got_num_expected_results(self, pak_result_multiple_inputs):
         assert len(pak_result_multiple_inputs.get_json()['result']) == 4
@@ -193,7 +194,7 @@ class TestCalculationsOnSingleInput:
             f'/matrices/{TEST_MATRIX_ID}/genes/{SAMPLE_A_ID}/stats',
             json={"rpkm": SAMPLE_A_INPUT_RPKM},
         )
-        assert result.status_code == 200
+        assert result.status_code == HTTPStatus.OK
 
     def test_single_input_gene_stats_success_got_num_expected_results(self, client):
         result = client.post(
@@ -250,5 +251,5 @@ class TestFindGeneId:
         result = client.get(f"/matrices/{TEST_MATRIX_ID}/gene-mapping/{SAMPLE_A_ENS_ID}")
         stop = timeit.default_timer()
         duration = stop - start
-        assert result.status_code == 200
+        assert result.status_code == HTTPStatus.OK
         assert duration < MAX_QUERY_DURATION
