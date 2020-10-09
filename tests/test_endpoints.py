@@ -5,11 +5,11 @@ from http import HTTPStatus
 import pytest
 import vardb_expression_api.main as vdbe_api
 
-from .conftest import TEST_MATRIX_ID
 
 MAX_QUERY_DURATION = 15
 MAX_KIQR_CALC_TIME = 15
 
+TEST_MATRIX_ID = 'tcga_coadread_t_main_matrices_v9'
 FAKE_TEST_MATRIX_ID = 'not_real_matrix_id'
 
 SAMPLE_A_INPUT_NAME = 'TSPAN6|7105'
