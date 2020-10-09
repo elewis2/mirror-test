@@ -28,7 +28,7 @@ def get_token(body):
     """
     Gets an authorization token from keycloak.
     """
-    url = current_app.keycloak_config['url']
+    url = current_app.config.keycloak['url']
 
     response = requests.post(
         url,
@@ -39,7 +39,7 @@ def get_token(body):
         data={
             'username': body['username'],
             'password': body['password'],
-            'client_id': current_app.keycloak_config['client_id'],
+            'client_id': current_app.config.keycloak['client_id'],
             'grant_type': 'password',
         },
         verify=True,

@@ -5,7 +5,6 @@ import os
 from flask import current_app, g, jsonify
 from sqlalchemy import create_engine
 from sqlalchemy.engine.url import URL
-from vardb_expression_api import config
 
 
 def jsonify_result(result_list):
@@ -25,14 +24,14 @@ def set_conn():
     """
     Creates a connection to the database and adds it to persistent object storage.
     """
-    username = os.environ.get('VARDB_DB_USER', config.DEFAULT_USERNAME)
+    username = os.environ.get('VARDB_DB_USER', current_app.config.db['username'])
     password = os.environ['VARDB_DB_PASS']
 
     tr_url = URL(
-        host=config.DEFAULT_HOST,
-        port=config.DEFAULT_PORT,
-        database=config.DEFAULT_DATABASE,
-        drivername=config.DEFAULT_DRIVERNAME,
+        host=current_app.config.db['host'],
+        port=current_app.config.db['port'],
+        database=current_app.config.db['database'],
+        drivername=current_app.config.db['drivername'],
         username=username,
         password=password,
     )

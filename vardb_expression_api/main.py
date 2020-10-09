@@ -7,8 +7,10 @@ from flask import Flask
 from flask_smorest import Api
 from vardb_schema.tools.parsers import get_parser
 
-from vardb_expression_api import config
 from vardb_expression_api.routes import expression, token
+
+import configparser
+import config
 
 APP_NAME = 'vardb_expression_api'
 
@@ -30,14 +32,19 @@ api = Api(app)
 api.register_blueprint(token.blueprint)
 api.register_blueprint(expression.blueprint)
 
-
-if os.environ.get('VARDBMICRO_ENV', False) == 'DEV':
-    app.keycloak_config = config.DEV_KEYCLOAK
+global_config_path = config.__path__._path[0]
+if app.env == 'production':
+    current_config_path = os.path.join(global_config_path, 'production.ini')
 else:
-    app.keycloak_config = config.PROD_KEYCLOAK
+    current_config_path = os.path.join(global_config_path, 'development.ini')
 
-with open(app.keycloak_config['keyfile'], 'r') as keycloak_keyfile:
-    app.keycloak_key = keycloak_keyfile.read()
+current_config = configparser.ConfigParser()
+current_config.read(current_config_path)
+app.config.keycloak = current_config['keycloak']
+app.config.db = current_config['db']
+
+with open(app.config.keycloak['keyfile'], 'r') as keycloak_keyfile:
+    app.config.keycloak['key'] = keycloak_keyfile.read()
 
 
 if __name__ == '__main__':

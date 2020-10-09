@@ -5,6 +5,7 @@ import uuid
 from http import HTTPStatus
 
 import pandas as pd
+import flask
 from flask import request
 from flask_smorest import Blueprint, abort
 from marshmallow import Schema, fields, validate
@@ -120,6 +121,7 @@ def get_libraries_for_matrix(matrix_id):
     """
     Gets the list of libraries in the matrix with the specified id
     """
+
     token = validate_token(request)
 
     conn = db.get_conn()
