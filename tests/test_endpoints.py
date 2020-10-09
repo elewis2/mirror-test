@@ -67,10 +67,19 @@ def session_client():
 
 
 @pytest.fixture(scope='session')
-def pak_result(session_client):
+def pak_result_multiple_inputs(session_client):
     """Takes a relatively long time to run this query, and there are many tests on it,
     so run once, do multiple tests on output."""
     return session_client.post(f'/matrices/{TEST_MATRIX_ID}/stats', json=TEST_JSON_INPUT)
+
+
+@pytest.fixture(scope='session')
+def pak_result_single_input(session_client):
+    """Takes a relatively long time to run this query, and there are many tests on it,
+    so run once, do multiple tests on output."""
+    return session_client.post(
+        f'/matrices/{TEST_MATRIX_ID}/genes/{SAMPLE_A_ID}/stats', json={"rpkm": SAMPLE_A_INPUT_RPKM}
+    )
 
 
 class TestLibraries:
@@ -130,57 +139,105 @@ class TestGenes:
         assert duration < MAX_QUERY_DURATION
 
 
-class TestCalculations:
+class TestCalculationsOnMultipleInputs:
     def test_gene_id_and_rpkm_schema_validator(self, client):
         json_input = """[{"gene_id": "TSPAN6", "rpkm":0.1234}, {"gene_id": "TNMD", "rpkm":0.04}]"""
         json_ok = validate_json(json.loads(json_input))
         assert json_ok
 
-    def test_gene_stats_success_status_code(self, pak_result):
-        assert pak_result.status_code == 200
+    def test_gene_stats_success_status_code(self, pak_result_multiple_inputs):
+        assert pak_result_multiple_inputs.status_code == 200
 
-    def test_gene_stats_success_got_num_expected_results(self, pak_result):
-        assert len(pak_result.get_json()['result']) == 4
+    def test_gene_stats_success_got_num_expected_results(self, pak_result_multiple_inputs):
+        assert len(pak_result_multiple_inputs.get_json()['result']) == 4
 
-    def test_gene_stats_non_mapped_gene_reported(self, pak_result):
+    def test_gene_stats_non_mapped_gene_reported(self, pak_result_multiple_inputs):
         non_mapped_gene_result = [
             item
-            for item in pak_result.get_json()['result']
+            for item in pak_result_multiple_inputs.get_json()['result']
             if item['input_gene_id'] == FAKE_GENE_ID
         ][0]
         assert non_mapped_gene_result['percentile'] is None
         assert non_mapped_gene_result['kiqr'] is None
         assert non_mapped_gene_result['mapped_gene_id'] == 'no mapped gene id found'
 
-    def test_gene_stats_gene_not_in_coverage_reported(self, pak_result):
+    def test_gene_stats_gene_not_in_coverage_reported(self, pak_result_multiple_inputs):
         not_in_coverage_gene_result = [
             item
-            for item in pak_result.get_json()['result']
+            for item in pak_result_multiple_inputs.get_json()['result']
             if item['input_gene_id'] == GENE_ID_NOT_EXPECTED_IN_COVERAGE
         ][0]
         assert not_in_coverage_gene_result['percentile'] is None
         assert not_in_coverage_gene_result['kiqr'] is None
         assert not_in_coverage_gene_result['mapped_gene_id'] == 'no mapped gene id found'
 
-    def test_gene_stats_results_correct_for_genes_in_coverage_sample_a(self, pak_result):
+    def test_gene_stats_results_correct_for_genes_in_coverage_sample_a(
+        self, pak_result_multiple_inputs
+    ):
         gene_result = [
             item
-            for item in pak_result.get_json()['result']
+            for item in pak_result_multiple_inputs.get_json()['result']
             if item['input_gene_id'] == SAMPLE_A_INPUT_NAME
         ][0]
         assert round(gene_result['percentile'], 2) == SAMPLE_A_PERC
         assert round(gene_result['kiqr'], 2) == SAMPLE_A_KIQR
         assert gene_result['unique_mapped_gene_id_pair'] == SAMPLE_A_ID
 
-    def test_gene_stats_results_correct_for_genes_in_coverage_sample_b(self, pak_result):
+    def test_gene_stats_results_correct_for_genes_in_coverage_sample_b(
+        self, pak_result_multiple_inputs
+    ):
         gene_result = [
             item
-            for item in pak_result.get_json()['result']
+            for item in pak_result_multiple_inputs.get_json()['result']
             if item['input_gene_id'] == SAMPLE_B_INPUT_NAME
         ][0]
         assert round(gene_result['percentile'], 2) == SAMPLE_B_PERC
         assert round(gene_result['kiqr'], 2) == SAMPLE_B_KIQR
         assert gene_result['unique_mapped_gene_id_pair'] == SAMPLE_B_ID
+
+
+class TestCalculationsOnSingleInput:
+    def test_single_input_gene_stats_success_status_code(self, client):
+        result = client.post(
+            f'/matrices/{TEST_MATRIX_ID}/genes/{SAMPLE_A_ID}/stats',
+            json={"rpkm": SAMPLE_A_INPUT_RPKM},
+        )
+        assert result.status_code == 200
+
+    def test_single_input_gene_stats_success_got_num_expected_results(self, client):
+        result = client.post(
+            f'/matrices/{TEST_MATRIX_ID}/genes/{SAMPLE_A_ID}/stats',
+            json={"rpkm": SAMPLE_A_INPUT_RPKM},
+        )
+        assert len(result.get_json()['result']) == 1
+
+    def test_single_input_gene_stats_sample_a_percentile_ok(self, client):
+        result = client.post(
+            f'/matrices/{TEST_MATRIX_ID}/genes/{SAMPLE_A_ID}/stats',
+            json={"rpkm": SAMPLE_A_INPUT_RPKM},
+        )
+        assert round(result.get_json()['result'][0]['percentile'], 2) == SAMPLE_A_PERC
+
+    def test_single_input_gene_stats_sample_a_kiqr_ok(self, client):
+        result = client.post(
+            f'/matrices/{TEST_MATRIX_ID}/genes/{SAMPLE_A_ID}/stats',
+            json={"rpkm": SAMPLE_A_INPUT_RPKM},
+        )
+        assert round(result.get_json()['result'][0]['kiqr'], 2) == SAMPLE_A_KIQR
+
+    def test_single_input_gene_stats_sample_b_percentile_ok(self, client):
+        result = client.post(
+            f'/matrices/{TEST_MATRIX_ID}/genes/{SAMPLE_B_ID}/stats',
+            json={"rpkm": SAMPLE_B_INPUT_RPKM},
+        )
+        assert round(result.get_json()['result'][0]['percentile'], 2) == SAMPLE_B_PERC
+
+    def test_single_input_gene_stats_sample_b_kiqr_ok(self, client):
+        result = client.post(
+            f'/matrices/{TEST_MATRIX_ID}/genes/{SAMPLE_B_ID}/stats',
+            json={"rpkm": SAMPLE_B_INPUT_RPKM},
+        )
+        assert round(result.get_json()['result'][0]['kiqr'], 2) == SAMPLE_B_KIQR
 
 
 class TestFindGeneId:

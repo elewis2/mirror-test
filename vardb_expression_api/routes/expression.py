@@ -7,9 +7,6 @@ from http import HTTPStatus
 import pandas as pd
 from flask import request
 from flask_smorest import Blueprint, abort
-
-# from jsonschema import validate
-from jsonschema.exceptions import ValidationError
 from marshmallow import Schema, fields, validate
 from sqlalchemy import text
 from vardb_expression_api import db
@@ -20,6 +17,8 @@ from vardb_expression_api.db.expression import (
     verify_matrix_id,
 )
 from vardb_expression_api.db.stats import (
+    calculate_kiqr_for_single_gene,
+    calculate_percentile_for_single_gene,
     get_percentile_and_kiqr,
     map_input_genes_to_matrix_gene_versions,
 )
@@ -197,29 +196,15 @@ def gene_stats_single(body, matrix_id, gene_id):
     """
     token = validate_token(request)
 
-    try:
-        rpkm = float(body['rpkm'])
-    except ValueError as ve:
-        abort(HTTPStatus.BAD_REQUEST, description=str(ve))
-
-    df = pd.DataFrame([{'gene_id': gene_id, 'rpkm': rpkm}])
-
     with db.Conn() as conn:
         matrix_id_found = verify_matrix_id(conn, matrix_id)
         if not matrix_id_found:
             abort(HTTPStatus.NOT_FOUND, description='matrix id not found')
 
         check_matrix_access(token, matrix_id)
-        raw_input_tablename = f'raw_input_{matrix_id}'
-        session = get_session_id()
-        put_gene_ids_and_rpkms_into_db(conn, raw_input_tablename, df)
-        mapped_gene_ids = map_input_genes_to_matrix_gene_versions(
-            conn, session, matrix_id, raw_input_tablename
-        )
-        output = get_percentile_and_kiqr(
-            conn, session, matrix_id, raw_input_tablename, mapped_gene_ids
-        )
-        return db.jsonify_result(output)
+        percentile = calculate_percentile_for_single_gene(conn, matrix_id, gene_id, body['rpkm'])
+        kiqr = calculate_kiqr_for_single_gene(conn, matrix_id, gene_id, body['rpkm'])
+        return db.jsonify_result([{"percentile": percentile, "kiqr": kiqr}])
 
 
 @blueprint.route('/<string:matrix_id>/gene-mapping/<string:gene_id>', methods=['GET'])

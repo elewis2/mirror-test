@@ -20,6 +20,9 @@ Where more than one input gene name maps to a single gene name in the matrix, ea
     included in the output.
 
 """
+import pandas as pd
+from sqlalchemy import text
+
 from vardb_schema.tables.expression_matrix_tables import (
     ExpressionMatrixCoverageValues,
     ExpressionMatrixRpkmQuartiles,
@@ -410,3 +413,80 @@ def map_input_genes_to_matrix_genes(conn, session_id, matrix_id, raw_input_table
     """
     )
     return mapped_gene_ids
+
+
+def calculate_percentile_for_single_gene(conn, matrix_id, gene_id, rpkm):
+    """
+    Gets the percentile for an rpkm value for a single gene in the given matrix.
+
+    Args:
+        conn: the connection to the db
+        matrix_id: the id of the matrix to check
+        gene_id: the id of the gene to check
+        rpkm: the input rpkm
+
+    Returns:
+        float: the percentile for the input rpkm
+    """
+    rpkm_comparisons = conn.execute(
+        text(
+            f"""SELECT
+                CASE
+                    WHEN rpkm = :input_rpkm THEN 'equal'
+                    WHEN rpkm > :input_rpkm THEN 'greater'
+                    WHEN rpkm < :input_rpkm THEN 'lower'
+                    ELSE NULL
+                END AS rpkm_comparison
+            FROM
+                { full_name(ExpressionMatrixCoverageValues) }
+            WHERE
+                matrix_id = :matrix_id
+                AND gene_id = :gene_id
+    """
+        ),
+        matrix_id=matrix_id,
+        gene_id=gene_id,
+        input_rpkm=rpkm,
+    ).fetchall()
+    df = pd.DataFrame(rpkm_comparisons, columns=['rpkm_comparisons'])
+    total_record_count = df.shape[0]
+    comparison_counts = df['rpkm_comparisons'].value_counts()
+    lower = comparison_counts.get('lower', 0)
+    equal = comparison_counts.get('equal', 0)
+    percentile = (((lower * 2) + equal) / (total_record_count * 2)) * 100
+    return percentile
+
+
+def calculate_kiqr_for_single_gene(conn, matrix_id, gene_id, rpkm):
+    """
+    Gets the kiqr for an rpkm value for a single gene in the given matrix.
+
+    Args:
+        conn: the connection to the db
+        matrix_id: the id of the matrix to check
+        gene_id: the id of the gene to check
+        rpkm: the input rpkm
+
+    Returns:
+        float or null: the kiqr for the input rpkm
+    """
+    kiqr = conn.execute(
+        text(
+            f"""
+        SELECT
+            CASE
+                WHEN rpkm_q3 = rpkm_q1 THEN NULL
+                ELSE (:input_rpkm - rpkm_q2) /(rpkm_q3 - rpkm_q1)
+            END AS kiqr
+        FROM
+            { full_name(ExpressionMatrixRpkmQuartiles) }
+        WHERE
+            matrix_id = :matrix_id
+            AND gene_id = :gene_id;
+    """
+        ),
+        input_rpkm=rpkm,
+        matrix_id=matrix_id,
+        gene_id=gene_id,
+    ).fetchall()
+    return kiqr[0]['kiqr']
