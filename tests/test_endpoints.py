@@ -1,10 +1,9 @@
-import json
 import os
 import timeit
+from http import HTTPStatus
 
 import pytest
 import vardb_expression_api.main as vdbe_api
-from vardb_expression_api.routes.expression import validate_json
 
 from .conftest import TEST_MATRIX_ID
 
@@ -29,12 +28,14 @@ SAMPLE_B_KIQR = -0.33
 GENE_ID_NOT_EXPECTED_IN_COVERAGE = 'ENSG00000256069'
 FAKE_GENE_ID = 'fake_gene_id'
 
-TEST_JSON_INPUT = [
-    {"gene_id": SAMPLE_A_INPUT_NAME, "rpkm": SAMPLE_A_INPUT_RPKM},
-    {"gene_id": SAMPLE_B_INPUT_NAME, "rpkm": SAMPLE_B_INPUT_RPKM},
-    {"gene_id": FAKE_GENE_ID, "rpkm": 0.12},
-    {"gene_id": GENE_ID_NOT_EXPECTED_IN_COVERAGE, "rpkm": 0.34},
-]
+TEST_JSON_INPUT = {
+    'data': [
+        {"gene_id": SAMPLE_A_INPUT_NAME, "rpkm": SAMPLE_A_INPUT_RPKM},
+        {"gene_id": SAMPLE_B_INPUT_NAME, "rpkm": SAMPLE_B_INPUT_RPKM},
+        {"gene_id": FAKE_GENE_ID, "rpkm": 0.12},
+        {"gene_id": GENE_ID_NOT_EXPECTED_IN_COVERAGE, "rpkm": 0.34},
+    ]
+}
 
 
 # GENE_ID_NOT_EXPECTED_IN_COVERAGE is a real gene_id that is expected to be found in
@@ -48,9 +49,7 @@ def client():
     vdbe_api.app.config['TESTING'] = True
     with vdbe_api.app.test_client() as client:
         data = {'username': os.environ['API_USER'], 'password': os.environ['API_PASS']}
-        client.environ_base['HTTP_AUTHORIZATION'] = client.post('token', json=data).data.decode(
-            'utf-8'
-        )
+        client.environ_base['HTTP_AUTHORIZATION'] = client.post('token', json=data).json['token']
         yield client
 
 
@@ -60,9 +59,7 @@ def session_client():
     vdbe_api.app.config['TESTING'] = True
     with vdbe_api.app.test_client() as client:
         data = {'username': os.environ['API_USER'], 'password': os.environ['API_PASS']}
-        client.environ_base['HTTP_AUTHORIZATION'] = client.post('token', json=data).data.decode(
-            'utf-8'
-        )
+        client.environ_base['HTTP_AUTHORIZATION'] = client.post('token', json=data).json['token']
         yield client
 
 
@@ -85,11 +82,11 @@ def pak_result_single_input(session_client):
 class TestLibraries:
     def test_library_result_status_code_for_success(self, client):
         result = client.get(f'/matrices/{TEST_MATRIX_ID}/libraries')
-        assert result.status_code == 200
+        assert result.status_code == HTTPStatus.OK
 
     def test_library_result_count_for_failure(self, client):
         result = client.get(f'/matrices/{FAKE_TEST_MATRIX_ID}/libraries')
-        assert result.status_code == 404
+        assert result.status_code == HTTPStatus.NOT_FOUND
 
     def test_library_check_keys(self, client):
         library_json = client.get(f'/matrices/{TEST_MATRIX_ID}/libraries').get_json()
@@ -107,18 +104,18 @@ class TestLibraries:
         result = client.get(f'/matrices/{TEST_MATRIX_ID}/libraries')
         stop = timeit.default_timer()
         duration = stop - start
-        assert result.status_code == 200
+        assert result.status_code == HTTPStatus.OK
         assert duration < MAX_QUERY_DURATION
 
 
 class TestGenes:
     def test_gene_result_status_code_for_success(self, client):
         gene_result = client.get(f'/matrices/{TEST_MATRIX_ID}/genes')
-        assert gene_result.status_code == 200
+        assert gene_result.status_code == HTTPStatus.OK
 
     def test_gene_result_status_code_for_failure(self, client):
         result = client.get(f'/matrices/{FAKE_TEST_MATRIX_ID}/genes')
-        assert result.status_code == 404
+        assert result.status_code == HTTPStatus.NOT_FOUND
 
     def test_gene_result_check_keys(self, client):
         gene_json = client.get(f'/matrices/{TEST_MATRIX_ID}/genes').get_json()
@@ -135,18 +132,13 @@ class TestGenes:
         result = client.get(f'/matrices/{TEST_MATRIX_ID}/genes')
         stop = timeit.default_timer()
         duration = stop - start
-        assert result.status_code == 200
+        assert result.status_code == HTTPStatus.OK
         assert duration < MAX_QUERY_DURATION
 
 
 class TestCalculationsOnMultipleInputs:
-    def test_gene_id_and_rpkm_schema_validator(self, client):
-        json_input = """[{"gene_id": "TSPAN6", "rpkm":0.1234}, {"gene_id": "TNMD", "rpkm":0.04}]"""
-        json_ok = validate_json(json.loads(json_input))
-        assert json_ok
-
     def test_gene_stats_success_status_code(self, pak_result_multiple_inputs):
-        assert pak_result_multiple_inputs.status_code == 200
+        assert pak_result_multiple_inputs.status_code == HTTPStatus.OK
 
     def test_gene_stats_success_got_num_expected_results(self, pak_result_multiple_inputs):
         assert len(pak_result_multiple_inputs.get_json()['result']) == 4
@@ -202,7 +194,7 @@ class TestCalculationsOnSingleInput:
             f'/matrices/{TEST_MATRIX_ID}/genes/{SAMPLE_A_ID}/stats',
             json={"rpkm": SAMPLE_A_INPUT_RPKM},
         )
-        assert result.status_code == 200
+        assert result.status_code == HTTPStatus.OK
 
     def test_single_input_gene_stats_success_got_num_expected_results(self, client):
         result = client.post(
@@ -216,6 +208,7 @@ class TestCalculationsOnSingleInput:
             f'/matrices/{TEST_MATRIX_ID}/genes/{SAMPLE_A_ID}/stats',
             json={"rpkm": SAMPLE_A_INPUT_RPKM},
         )
+        print(result)
         assert round(result.get_json()['result'][0]['percentile'], 2) == SAMPLE_A_PERC
 
     def test_single_input_gene_stats_sample_a_kiqr_ok(self, client):
@@ -258,5 +251,5 @@ class TestFindGeneId:
         result = client.get(f"/matrices/{TEST_MATRIX_ID}/gene-mapping/{SAMPLE_A_ENS_ID}")
         stop = timeit.default_timer()
         duration = stop - start
-        assert result.status_code == 200
+        assert result.status_code == HTTPStatus.OK
         assert duration < MAX_QUERY_DURATION
