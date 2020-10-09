@@ -4,7 +4,6 @@ import timeit
 
 import pytest
 import vardb_expression_api.main as vdbe_api
-from vardb_expression_api.routes.expression import validate_json
 
 from .conftest import TEST_MATRIX_ID
 
@@ -140,11 +139,6 @@ class TestGenes:
 
 
 class TestCalculationsOnMultipleInputs:
-    def test_gene_id_and_rpkm_schema_validator(self, client):
-        json_input = """[{"gene_id": "TSPAN6", "rpkm":0.1234}, {"gene_id": "TNMD", "rpkm":0.04}]"""
-        json_ok = validate_json(json.loads(json_input))
-        assert json_ok
-
     def test_gene_stats_success_status_code(self, pak_result_multiple_inputs):
         assert pak_result_multiple_inputs.status_code == 200
 
