@@ -1,16 +1,34 @@
 """Provides main app entrypoint."""
 import os
 
+import pkg_resources
 from argparse_env import Action
 from flask import Flask
+from flask_smorest import Api
 from vardb_schema.tools.parsers import get_parser
 
 from vardb_expression_api import config
 from vardb_expression_api.routes import expression, token
 
+APP_NAME = 'vardb_expression_api'
+
+
+class Config:
+    API_TITLE = APP_NAME
+    API_VERSION = pkg_resources.get_distribution(APP_NAME).version
+    OPENAPI_VERSION = '3'
+    OPENAPI_URL_PREFIX = '/docs'
+    OPENAPI_JSON_PATH = '/spec.json'
+    OPENAPI_REDOC_PATH = '/spec'
+    OPENAPI_REDOC_URL = 'https://cdn.jsdelivr.net/npm/redoc@next/bundles/redoc.standalone.js'
+
+
 app = Flask(__name__)
-app.register_blueprint(token.blueprint)
-app.register_blueprint(expression.blueprint)
+app.config.from_object(Config)
+
+api = Api(app)
+api.register_blueprint(token.blueprint)
+api.register_blueprint(expression.blueprint)
 
 
 if os.environ.get('VARDBMICRO_ENV', False) == 'DEV':
@@ -33,8 +51,6 @@ if __name__ == '__main__':
     )
     flask_args, unknown = flask_arg_parser.parse_known_args()
 
-    app.config.from_mapping(
-        SECRET_KEY='dev', FLASK_ENV=flask_args.flask_env, FLASK_APP='vardb_expression_api'
-    )
+    app.config.from_mapping(SECRET_KEY='dev', FLASK_ENV=flask_args.flask_env, FLASK_APP=APP_NAME)
 
     app.run(host=flask_args.hostname, port=flask_args.flask_port)

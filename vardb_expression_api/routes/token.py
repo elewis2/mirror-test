@@ -1,27 +1,35 @@
 """
 Handles authentication.
 """
-
 import json
+from http import HTTPStatus
 
 import requests
-from flask import Blueprint, abort, current_app, request
+from flask import current_app, request
+from flask_smorest import Blueprint, abort
+from marshmallow import Schema, fields
 
-blueprint = Blueprint('auth_endpoints', __name__)
+blueprint = Blueprint('authorization', __name__)
+
+
+class LoginSchema(Schema):
+    username = fields.String(required=True)
+    password = fields.String(required=True)
+
+
+class TokenSchema(Schema):
+    token = fields.String(format='token', description='The token to pass to subsequent requests')
 
 
 @blueprint.route('/token', methods=['POST'])
-def get_token():
+@blueprint.doc(description='Get a token to be used for subsequent requests')
+@blueprint.arguments(LoginSchema)
+@blueprint.response(TokenSchema())
+def get_token(body):
     """
     Gets an authorization token from keycloak.
     """
     url = current_app.keycloak_config['url']
-    try:
-        request_data = json.loads(request.data.decode('utf-8'))
-        username = request_data['username']
-        password = request_data['password']
-    except ValueError as e:
-        abort(404, description=str(e))
 
     response = requests.post(
         url,
@@ -30,16 +38,16 @@ def get_token():
             'Accept': 'application/json',
         },
         data={
-            'username': username,
-            'password': password,
+            'username': body['username'],
+            'password': body['password'],
             'client_id': current_app.keycloak_config['client_id'],
             'grant_type': 'password',
         },
         verify=True,
     )
 
-    if response.status_code != 200:
+    if response.status_code != HTTPStatus.OK:
         abort(response.status_code, description=response.json())
     data = response.json()
 
-    return data['access_token']
+    return {'token': data['access_token']}

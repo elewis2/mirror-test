@@ -2,11 +2,15 @@
 Provides the expression endpoints.
 """
 import uuid
+from http import HTTPStatus
 
 import pandas as pd
-from flask import Blueprint, abort, request
-from jsonschema import validate
+from flask import request
+from flask_smorest import Blueprint, abort
+
+# from jsonschema import validate
 from jsonschema.exceptions import ValidationError
+from marshmallow import Schema, fields, validate
 from sqlalchemy import text
 from vardb_expression_api import db
 from vardb_expression_api.auth import validate_token
@@ -27,33 +31,68 @@ from vardb_schema.tables.expression_matrix_tables import (
 from vardb_schema.tables.metadata import Library
 from vardb_schema.tools.load_tools import full_name
 
-blueprint = Blueprint('expression_endpoints', __name__, url_prefix='/matrices')
+
+class MatrixSchema(Schema):
+    entry_date = fields.Date(example='Fri, 21 Feb 2020 15:40:01 GMT')
+    id = fields.String(example='tcga_brca_h2_t_brca_ms_matrices_v9')
+    name = fields.String(example='tcga_brca_h2_t_brca_ms_matrices')
+    version = fields.Int(example=9)
+    deleted = fields.Bool()
 
 
-GENE_ID_AND_RPKM_SCHEMA = {
-    "type": "array",
-    "items": {
-        "type": "object",
-        "properties": {"gene_id": {"type": "string"}, "rpkm": {"type": "number"}},
-        "required_properties": ['gene_id', 'rpkm'],
-        "minProperties": 2,
-    },
-    "minItems": 1,
-}
+class GeneSchema(Schema):
+    gene_id = fields.String()
 
 
-def validate_json(json_input):
-    """
-    Validate the form of the input list of gene-id and rpkm pairs.
+class LibrarySchema(Schema):
+    id = fields.UUID()
+    library_name = fields.String()
 
-    Args:
-        json_input: the object to validate.
-    """
-    try:
-        validate(json_input, schema=GENE_ID_AND_RPKM_SCHEMA)
-        return True
-    except ValidationError as e:
-        abort(404, f"""json validation failed with error {e}.""")
+
+class InputRpkmSchema(Schema):
+    rpkm = fields.Float(
+        required=True,
+        description='The experimental rpkm value for the current gene to compare to the current matrix',
+    )
+
+
+class InputRpkmGeneSchema(InputRpkmSchema):
+    gene_id = fields.String(
+        required=True, description='The ID of the gene as it appears in the matrix'
+    )
+
+
+class InputRpkmGeneListSchema(Schema):
+    data = fields.List(
+        fields.Nested(InputRpkmGeneSchema), required=True, validate=validate.Length(min=1)
+    )
+
+
+class StatsSchema(Schema):
+    input_gene_id = fields.String(description='The input gene ID')
+    mapped_gene_id = fields.String(description='The ID of the gene as it appears in the matrix')
+    rpkm = fields.Float(description='The input RPKM')
+    percentile = fields.Float(
+        description='The percentile of the input RPKM as compared to the values in the matrix'
+    )
+    kiqr = fields.Float(
+        description='The kth interquartile range of the input RPKM as compared to the distribution in the matrix'
+    )
+
+
+class StatsResultsList(Schema):
+    result = fields.List(fields.Nested(StatsSchema))
+
+
+def result_schema(schema, many=True):
+    if many:
+        return Schema.from_dict(
+            {"result": fields.List(fields.Nested(schema))}, name=f'{schema.__name__}ResultList'
+        )
+    return Schema.from_dict({"result": fields.Nested(schema)}, name=f'{schema.__name__}Result')
+
+
+blueprint = Blueprint('matrices', __name__, url_prefix='/matrices')
 
 
 def get_session_id():
@@ -61,12 +100,10 @@ def get_session_id():
 
 
 @blueprint.route('', methods=['GET'])
+@blueprint.response(result_schema(MatrixSchema, many=True))
 def get_matrices():
     """
     Gets the list of matrices currently in the db.
-
-    Returns:
-        (json): a jsonified list of matrices currently in the db
     """
     conn = db.get_conn()
     matrix_names = conn.execute(f'select * from {full_name(ExpressionMatrices)};').fetchall()
@@ -74,16 +111,10 @@ def get_matrices():
 
 
 @blueprint.route('/<string:matrix_id>/libraries', methods=['GET'])
+@blueprint.response(result_schema(LibrarySchema, many=True))
 def get_libraries_for_matrix(matrix_id):
     """
-    Gets the list of libraries in the matrix with the specified id.
-
-    Args:
-        matrix_id(str): the id of the matrix to get the libraries of
-
-    Returns:
-        (json): a list of ids and names for the libraries in the matrix
-
+    Gets the list of libraries in the matrix with the specified id
     """
     token = validate_token(request)
 
@@ -91,7 +122,7 @@ def get_libraries_for_matrix(matrix_id):
 
     matrix_id_found = verify_matrix_id(conn, matrix_id)
     if not matrix_id_found:
-        abort(404, description='matrix id not found')
+        abort(HTTPStatus.NOT_FOUND, description='matrix id not found')
 
     check_matrix_access(token, matrix_id)
 
@@ -112,15 +143,10 @@ def get_libraries_for_matrix(matrix_id):
 
 
 @blueprint.route('/<string:matrix_id>/genes', methods=['GET'])
+@blueprint.response(result_schema(GeneSchema, many=True))
 def get_genes_for_matrix(matrix_id):
     """
-    Gets the list of genes in the matrix with the specified id.
-
-    Args:
-        matrix_id(str): the id of the matrix to get the list of genes for
-
-    Returns:
-        (json): the list of genes in the matrix
+    Gets the list of genes in the matrix with the specified id
     """
     conn = db.get_conn()
     matrix_id_found = verify_matrix_id(conn, matrix_id)
@@ -131,31 +157,23 @@ def get_genes_for_matrix(matrix_id):
         genes_for_matrix = conn.execute(stmt, m_id=matrix_id).fetchall()
         return db.jsonify_result(genes_for_matrix)
     else:
-        abort(404, description='matrix id not found')
+        abort(HTTPStatus.NOT_FOUND, description='matrix id not found')
 
 
 @blueprint.route('/<string:matrix_id>/stats', methods=['POST'])
-def gene_stats_multiple(matrix_id):
+@blueprint.arguments(InputRpkmGeneListSchema)
+@blueprint.response(StatsResultsList)
+def gene_stats_multiple(body, matrix_id):
     """
-    Gets the percentile and kiqr for each gene and rpkm in an input list of gene ids
-    and rpkms, for the given matrix id.
-
-    Args:
-        matrix_id: the id of the matrix with respect to which to get the percentile and
-        kiqr of the input gene id/rpkm pairs.
-
-    Returns:
-        the results of the percentile/kiqr calculation for each input gene-id/rpkm pair.
+    Batch calculate the percentile and kIQR for input rpkm values against the current matrix
     """
     token = validate_token(request)
-    json_input = request.get_json()
-    validate_json(json_input)
-    df = pd.DataFrame(json_input)
+    df = pd.DataFrame(body['data'])
 
     with db.Conn() as conn:
         matrix_id_found = verify_matrix_id(conn, matrix_id)
         if not matrix_id_found:
-            abort(404, description='matrix id not found')
+            abort(HTTPStatus.NOT_FOUND, description='matrix id not found')
 
         check_matrix_access(token, matrix_id)
         raw_input_tablename = f'raw_input_{matrix_id}'
@@ -171,32 +189,25 @@ def gene_stats_multiple(matrix_id):
 
 
 @blueprint.route('/<string:matrix_id>/genes/<string:gene_id>/stats', methods=['POST'])
-def gene_stats_single(matrix_id, gene_id):
+@blueprint.arguments(InputRpkmSchema)
+@blueprint.response(StatsResultsList)
+def gene_stats_single(body, matrix_id, gene_id):
     """
-    Gets the percentile and kiqr for a single gene.
-    The rpkm should be passed as a plain float (not in json).
-
-    Args:
-        matrix_id: the id of the matrix with respect to which to get the percentile and
-        kiqr of the input gene id/rpkm pairs.
-        gene_id: the id of the gene to get the stats for
-
-    Returns:
-        the results of the percentile/kiqr calculation for the input gene-id/rpkm pair.
+    Gets the percentile and kiqr of an rpkm value for a single gene compared to the current matrix
     """
     token = validate_token(request)
 
     try:
-        rpkm = float(request.data.decode('utf-8'))
+        rpkm = float(body['rpkm'])
     except ValueError as ve:
-        abort(400, description=str(ve))
+        abort(HTTPStatus.BAD_REQUEST, description=str(ve))
 
     df = pd.DataFrame([{'gene_id': gene_id, 'rpkm': rpkm}])
 
     with db.Conn() as conn:
         matrix_id_found = verify_matrix_id(conn, matrix_id)
         if not matrix_id_found:
-            abort(404, description='matrix id not found')
+            abort(HTTPStatus.NOT_FOUND, description='matrix id not found')
 
         check_matrix_access(token, matrix_id)
         raw_input_tablename = f'raw_input_{matrix_id}'
