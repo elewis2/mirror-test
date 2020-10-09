@@ -1,11 +1,10 @@
 """
 Handles authentication.
 """
-import json
 from http import HTTPStatus
 
 import requests
-from flask import current_app, request
+from flask import current_app
 from flask_smorest import Blueprint, abort
 from marshmallow import Schema, fields
 
@@ -47,7 +46,7 @@ def get_token(body):
     )
 
     if response.status_code != HTTPStatus.OK:
-        abort(response.status_code, description=response.json())
+        abort(response.status_code, response.json())
     data = response.json()
 
     return {'token': data['access_token']}

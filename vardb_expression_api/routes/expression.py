@@ -68,6 +68,15 @@ class InputRpkmGeneListSchema(Schema):
 
 
 class StatsSchema(Schema):
+    percentile = fields.Float(
+        description='The percentile of the input RPKM as compared to the values in the matrix'
+    )
+    kiqr = fields.Float(
+        description='The kth interquartile range of the input RPKM as compared to the distribution in the matrix'
+    )
+
+
+class StatsVerboseSchema(StatsSchema):
     input_gene_id = fields.String(description='The input gene ID')
     mapped_gene_id = fields.String(description='The ID of the gene as it appears in the matrix')
     rpkm = fields.Float(description='The input RPKM')
@@ -77,10 +86,6 @@ class StatsSchema(Schema):
     kiqr = fields.Float(
         description='The kth interquartile range of the input RPKM as compared to the distribution in the matrix'
     )
-
-
-class StatsResultsList(Schema):
-    result = fields.List(fields.Nested(StatsSchema))
 
 
 def result_schema(schema, many=True):
@@ -99,7 +104,7 @@ def get_session_id():
 
 
 @blueprint.route('', methods=['GET'])
-@blueprint.response(result_schema(MatrixSchema, many=True))
+@blueprint.response(result_schema(MatrixSchema))
 def get_matrices():
     """
     Gets the list of matrices currently in the db.
@@ -110,7 +115,7 @@ def get_matrices():
 
 
 @blueprint.route('/<string:matrix_id>/libraries', methods=['GET'])
-@blueprint.response(result_schema(LibrarySchema, many=True))
+@blueprint.response(result_schema(LibrarySchema))
 def get_libraries_for_matrix(matrix_id):
     """
     Gets the list of libraries in the matrix with the specified id
@@ -121,7 +126,7 @@ def get_libraries_for_matrix(matrix_id):
 
     matrix_id_found = verify_matrix_id(conn, matrix_id)
     if not matrix_id_found:
-        abort(HTTPStatus.NOT_FOUND, description='matrix id not found')
+        abort(HTTPStatus.NOT_FOUND, 'matrix id not found')
 
     check_matrix_access(token, matrix_id)
 
@@ -142,7 +147,7 @@ def get_libraries_for_matrix(matrix_id):
 
 
 @blueprint.route('/<string:matrix_id>/genes', methods=['GET'])
-@blueprint.response(result_schema(GeneSchema, many=True))
+@blueprint.response(result_schema(GeneSchema))
 def get_genes_for_matrix(matrix_id):
     """
     Gets the list of genes in the matrix with the specified id
@@ -156,15 +161,17 @@ def get_genes_for_matrix(matrix_id):
         genes_for_matrix = conn.execute(stmt, m_id=matrix_id).fetchall()
         return db.jsonify_result(genes_for_matrix)
     else:
-        abort(HTTPStatus.NOT_FOUND, description='matrix id not found')
+        abort(HTTPStatus.NOT_FOUND, 'matrix id not found')
 
 
 @blueprint.route('/<string:matrix_id>/stats', methods=['POST'])
 @blueprint.arguments(InputRpkmGeneListSchema)
-@blueprint.response(StatsResultsList)
+@blueprint.response(result_schema(StatsVerboseSchema))
 def gene_stats_multiple(body, matrix_id):
     """
-    Batch calculate the percentile and kIQR for input rpkm values against the current matrix
+    Batch calculate the stats against the current matrix
+
+    Calculate percentile and kIQR for input rpkm values against the current matrix
     """
     token = validate_token(request)
     df = pd.DataFrame(body['data'])
@@ -172,7 +179,7 @@ def gene_stats_multiple(body, matrix_id):
     with db.Conn() as conn:
         matrix_id_found = verify_matrix_id(conn, matrix_id)
         if not matrix_id_found:
-            abort(HTTPStatus.NOT_FOUND, description='matrix id not found')
+            abort(HTTPStatus.NOT_FOUND, 'matrix id not found')
 
         check_matrix_access(token, matrix_id)
         raw_input_tablename = f'raw_input_{matrix_id}'
@@ -189,9 +196,11 @@ def gene_stats_multiple(body, matrix_id):
 
 @blueprint.route('/<string:matrix_id>/genes/<string:gene_id>/stats', methods=['POST'])
 @blueprint.arguments(InputRpkmSchema)
-@blueprint.response(StatsResultsList)
+@blueprint.response(result_schema(StatsSchema))
 def gene_stats_single(body, matrix_id, gene_id):
     """
+    Calculate the stats for a given gene against the current matrix
+
     Gets the percentile and kiqr of an rpkm value for a single gene compared to the current matrix
     """
     token = validate_token(request)
@@ -199,7 +208,7 @@ def gene_stats_single(body, matrix_id, gene_id):
     with db.Conn() as conn:
         matrix_id_found = verify_matrix_id(conn, matrix_id)
         if not matrix_id_found:
-            abort(HTTPStatus.NOT_FOUND, description='matrix id not found')
+            abort(HTTPStatus.NOT_FOUND, 'matrix id not found')
 
         check_matrix_access(token, matrix_id)
         percentile = calculate_percentile_for_single_gene(conn, matrix_id, gene_id, body['rpkm'])
@@ -210,15 +219,13 @@ def gene_stats_single(body, matrix_id, gene_id):
 @blueprint.route('/<string:matrix_id>/gene-mapping/<string:gene_id>', methods=['GET'])
 def find_gene_id(matrix_id, gene_id):
     """
+    Map a gene to its equivalent gene in a given matrix
+
     Gets the id of the gene in the matrix corresponding to the input gene id, if any.
     Checks for the gene id in the list of matrix genes where the external_gene_id
     matches the input gene_id (eg 'ENS001' to 'ENS001.6_hg19'), or where the gene_id
     in the list of matrix genes matches the input gene id via the gene_cross_reference table
     (eg 'ENS001' to 'TGCA|13234_hg19').
-
-    Args:
-        matrix_id: the id of the matrix to get the gene_id in
-        gene_id: the id of the gene to find in the matrix
 
     Returns:
         the id of the gene as it appears in the matrix definition.
