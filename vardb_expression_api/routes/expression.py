@@ -18,6 +18,8 @@ from vardb_expression_api.db.expression import (
 from vardb_expression_api.db.stats import (
     get_percentile_and_kiqr,
     map_input_genes_to_matrix_gene_versions,
+    calculate_percentile_for_single_gene,
+    calculate_kiqr_for_single_gene,
 )
 from vardb_schema.tables.expression_matrix_tables import (
     ExpressionMatrices,
@@ -37,23 +39,10 @@ GENE_ID_AND_RPKM_SCHEMA = {
         "properties": {"gene_id": {"type": "string"}, "rpkm": {"type": "number"}},
         "required_properties": ['gene_id', 'rpkm'],
         "minProperties": 2,
+        "additionalProperties": False,
     },
     "minItems": 1,
 }
-
-
-def validate_json(json_input):
-    """
-    Validate the form of the input list of gene-id and rpkm pairs.
-
-    Args:
-        json_input: the object to validate.
-    """
-    try:
-        validate(json_input, schema=GENE_ID_AND_RPKM_SCHEMA)
-        return True
-    except ValidationError as e:
-        abort(404, f"""json validation failed with error {e}.""")
 
 
 def get_session_id():
@@ -134,6 +123,14 @@ def get_genes_for_matrix(matrix_id):
         abort(404, description='matrix id not found')
 
 
+def validate_json(json_input):
+    try:
+        validate(json_input, schema=GENE_ID_AND_RPKM_SCHEMA)
+        return True
+    except ValidationError as e:
+        abort(404, f"""json validation failed with error: {str(e)}.""")
+
+
 @blueprint.route('/<string:matrix_id>/stats', methods=['POST'])
 def gene_stats_multiple(matrix_id):
     """
@@ -185,13 +182,18 @@ def gene_stats_single(matrix_id, gene_id):
         the results of the percentile/kiqr calculation for the input gene-id/rpkm pair.
     """
     token = validate_token(request)
-
+    json_input = request.get_json()
+    RPKM_ONLY_SCHEMA = {
+        "type": "object",
+        "properties": {"rpkm": {"type": "number"}},
+        "required_properties": ['rpkm'],
+        "minProperties": 1,
+        "additionalProperties": False,
+    }
     try:
-        rpkm = float(request.data.decode('utf-8'))
-    except ValueError as ve:
+        validate(json_input, RPKM_ONLY_SCHEMA)
+    except ValidationError as ve:
         abort(400, description=str(ve))
-
-    df = pd.DataFrame([{'gene_id': gene_id, 'rpkm': rpkm}])
 
     with db.Conn() as conn:
         matrix_id_found = verify_matrix_id(conn, matrix_id)
@@ -199,16 +201,11 @@ def gene_stats_single(matrix_id, gene_id):
             abort(404, description='matrix id not found')
 
         check_matrix_access(token, matrix_id)
-        raw_input_tablename = f'raw_input_{matrix_id}'
-        session = get_session_id()
-        put_gene_ids_and_rpkms_into_db(conn, raw_input_tablename, df)
-        mapped_gene_ids = map_input_genes_to_matrix_gene_versions(
-            conn, session, matrix_id, raw_input_tablename
+        percentile = calculate_percentile_for_single_gene(
+            conn, matrix_id, gene_id, json_input['rpkm']
         )
-        output = get_percentile_and_kiqr(
-            conn, session, matrix_id, raw_input_tablename, mapped_gene_ids
-        )
-        return db.jsonify_result(output)
+        kiqr = calculate_kiqr_for_single_gene(conn, matrix_id, gene_id, json_input['rpkm'])
+        return db.jsonify_result([{"percentile": percentile, "kiqr": kiqr}])
 
 
 @blueprint.route('/<string:matrix_id>/gene-mapping/<string:gene_id>', methods=['GET'])
