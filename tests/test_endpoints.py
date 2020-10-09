@@ -1,4 +1,3 @@
-import json
 import os
 import timeit
 
@@ -28,12 +27,14 @@ SAMPLE_B_KIQR = -0.33
 GENE_ID_NOT_EXPECTED_IN_COVERAGE = 'ENSG00000256069'
 FAKE_GENE_ID = 'fake_gene_id'
 
-TEST_JSON_INPUT = [
-    {"gene_id": SAMPLE_A_INPUT_NAME, "rpkm": SAMPLE_A_INPUT_RPKM},
-    {"gene_id": SAMPLE_B_INPUT_NAME, "rpkm": SAMPLE_B_INPUT_RPKM},
-    {"gene_id": FAKE_GENE_ID, "rpkm": 0.12},
-    {"gene_id": GENE_ID_NOT_EXPECTED_IN_COVERAGE, "rpkm": 0.34},
-]
+TEST_JSON_INPUT = {
+    'data': [
+        {"gene_id": SAMPLE_A_INPUT_NAME, "rpkm": SAMPLE_A_INPUT_RPKM},
+        {"gene_id": SAMPLE_B_INPUT_NAME, "rpkm": SAMPLE_B_INPUT_RPKM},
+        {"gene_id": FAKE_GENE_ID, "rpkm": 0.12},
+        {"gene_id": GENE_ID_NOT_EXPECTED_IN_COVERAGE, "rpkm": 0.34},
+    ]
+}
 
 
 # GENE_ID_NOT_EXPECTED_IN_COVERAGE is a real gene_id that is expected to be found in
@@ -47,9 +48,7 @@ def client():
     vdbe_api.app.config['TESTING'] = True
     with vdbe_api.app.test_client() as client:
         data = {'username': os.environ['API_USER'], 'password': os.environ['API_PASS']}
-        client.environ_base['HTTP_AUTHORIZATION'] = client.post('token', json=data).data.decode(
-            'utf-8'
-        )
+        client.environ_base['HTTP_AUTHORIZATION'] = client.post('token', json=data).json['token']
         yield client
 
 
@@ -59,9 +58,7 @@ def session_client():
     vdbe_api.app.config['TESTING'] = True
     with vdbe_api.app.test_client() as client:
         data = {'username': os.environ['API_USER'], 'password': os.environ['API_PASS']}
-        client.environ_base['HTTP_AUTHORIZATION'] = client.post('token', json=data).data.decode(
-            'utf-8'
-        )
+        client.environ_base['HTTP_AUTHORIZATION'] = client.post('token', json=data).json['token']
         yield client
 
 
@@ -210,6 +207,7 @@ class TestCalculationsOnSingleInput:
             f'/matrices/{TEST_MATRIX_ID}/genes/{SAMPLE_A_ID}/stats',
             json={"rpkm": SAMPLE_A_INPUT_RPKM},
         )
+        print(result)
         assert round(result.get_json()['result'][0]['percentile'], 2) == SAMPLE_A_PERC
 
     def test_single_input_gene_stats_sample_a_kiqr_ok(self, client):
