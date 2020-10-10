@@ -1,4 +1,5 @@
 """Provides main app entrypoint."""
+import configparser
 import os
 
 import pkg_resources
@@ -7,10 +8,8 @@ from flask import Flask
 from flask_smorest import Api
 from vardb_schema.tools.parsers import get_parser
 
-from vardb_expression_api.routes import expression, token
-
-import configparser
 import config
+from vardb_expression_api.routes import expression, token
 
 APP_NAME = 'vardb_expression_api'
 

@@ -9,26 +9,19 @@ from flask import request
 from flask_smorest import Blueprint, abort
 from marshmallow import Schema, fields, validate
 from sqlalchemy import text
-from vardb_expression_api import db
-from vardb_expression_api.auth import validate_token
-from vardb_expression_api.db.expression import (
-    check_matrix_access,
-    put_gene_ids_and_rpkms_into_db,
-    verify_matrix_id,
-)
-from vardb_expression_api.db.stats import (
-    calculate_kiqr_for_single_gene,
-    calculate_percentile_for_single_gene,
-    get_percentile_and_kiqr,
-    map_input_genes_to_matrix_gene_versions,
-)
 from vardb_schema.tables.expression_matrix_tables import (
-    ExpressionMatrices,
-    ExpressionMatrixGenes,
-    ExpressionMatrixLibraries,
-)
+    ExpressionMatrices, ExpressionMatrixGenes, ExpressionMatrixLibraries)
 from vardb_schema.tables.metadata import Library
 from vardb_schema.tools.load_tools import full_name
+
+from vardb_expression_api import db
+from vardb_expression_api.auth import validate_token
+from vardb_expression_api.db.expression import (check_matrix_access,
+                                                put_gene_ids_and_rpkms_into_db,
+                                                verify_matrix_id)
+from vardb_expression_api.db.stats import (
+    calculate_kiqr_for_single_gene, calculate_percentile_for_single_gene,
+    get_percentile_and_kiqr, map_input_genes_to_matrix_gene_versions)
 
 
 class MatrixSchema(Schema):
