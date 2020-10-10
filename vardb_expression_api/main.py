@@ -15,7 +15,7 @@ import config
 APP_NAME = 'vardb_expression_api'
 
 
-class Config:
+class OpenApiConfig:
     API_TITLE = APP_NAME
     API_VERSION = pkg_resources.get_distribution(APP_NAME).version
     OPENAPI_VERSION = '3'
@@ -26,7 +26,7 @@ class Config:
 
 
 app = Flask(__name__)
-app.config.from_object(Config)
+app.config.from_object(OpenApiConfig)
 
 api = Api(app)
 api.register_blueprint(token.blueprint)
