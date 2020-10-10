@@ -1,174 +1,119 @@
 
 # VarDB Expression Microservice
 
+
 - [Prerequisites](#prerequisites)
+- [Querying vardbmicro](#querying-vardbmicro)
 - [Running the flask app](#running-the-flask-app)
 - [Running tests](#running-tests)
-- [How to use get_kiqrs_and_percentiles.py](#how-to-use-get_kiqrs_and_percentilespy)
-- [Running test_kiqrs_and_percentiles.py](#running-test_kiqrs_and_percentilespy)
 - [Running with uwsgi](#running-with-uwsgi)
-- [Querying vardbmicro](#querying-vardbmicro)
 
 ## Prerequisites
 
-To run the flask app, you will need:
-- a vardb user name and password
+The vardb expression microservice should be running at https://vardbmicro.bcgsc.ca.
+
+
+To use vardbmicro, you will need VPN access to the BCGSC, and a username and password for BCGSC keycloak.
+
+
+To run the app locally, either with flask or uwsgi, you will need a username and password for BCGSC keycloak, as well as the appropriate hawq password. The app is expected to be run locally only for development purposes. If you do not have the hawq password, you should use https://vardbmicro.bcgsc.ca.
+
+
+## Querying vardbmicro
+
+The vardb expression microservice uses token authorization. Your first query will need to be to get a token. Put your username and password in the body of the request:
+
+    POST https://vardbmicro.bcgsc.ca/token
+    content-type: application/json
+
+    {"username":"<your-keycloak-username>", "password":"<your-keycloak-password>"}
+
+
+The result of this query will be a token that you will need to add to the headers for all subsequent queries:
+
+
+    POST https://vardbmicro.bcgsc.ca/matrices/tcga_brca_er_negative_n_brca_er_matrices_v9/genes/TSPAN6|7105_hg19/stats
+    content-type: application/json
+    Authorization: <token>
+
+    {"rpkm":1.2}
+
+
+A complete list of routes can be found at https://vardbmicro.bcgsc.ca/docs/spec.
 
 
 ## Running the flask app
+
+If you are running the app in flask for development purposes, ensure you are using the development config file by setting FLASK_ENV='development'.
 
 To run the flask app:
 
     git clone https://elewis@svn.bcgsc.ca/bitbucket/scm/dat/vardb_expression_microservice.git
     cd vardb_expression_microservice
 
-You will need to be on origin branch 'develop'.
+    python3 -m venv venv
+    source venv/bin/activate
+    pip install -U setuptools pip
+    pip install . --index-url https://pypi.bcgsc.ca/gsc/packages/
+    export FLASK_ENV='development'
+    export API_PASS='your keycloak password'
+    export API_USER='your keycloak username'
+    export VARDB_DB_PASS = 'the relevant vardb password'
+
+nb exporting VARDB_DB_USER is optional - there is already a default user
+
+    export VARDB_DB_USER = 'the relevant vardb user'
+
+    FLASK_APP=vardb_expression_api/main.py flask run -h 0.0.0.0
+
+then in a browser go to
+
+    http://127.0.0.1:5000/matrices
+
+
+## Running tests
+
+The setup is the same as for running the app with flask:
+
+    git clone https://elewis@svn.bcgsc.ca/bitbucket/scm/dat/vardb_expression_microservice.git
+    cd vardb_expression_microservice
 
     python3 -m venv venv
     source venv/bin/activate
     pip install -U setuptools pip
     pip install . --index-url https://pypi.bcgsc.ca/gsc/packages/
-    export VDB_PASS='your password'
-    export VDB_USER='your username'
-    export FLASK_APP=vardb_expression_api/vardb_expression_api
-    flask run
+    export FLASK_ENV='development'
+    export API_PASS='your keycloak password'
+    export API_USER='your keycloak username'
+    export VARDB_DB_PASS = 'the relevant vardb password'
 
-then in a browser go to
+nb exporting VARDB_DB_USER is optional - there is already a default user
 
-    http://127.0.0.1:5001/expression/matrices
-
-or, if you are using gateway,
-
-    http://gateway01.hadoop.bcgsc.ca:5001/expression/matrices
-
-Currently the flask app provides only the endpoint matrix_ids, which is a list of matrix_ids present
-in vardb.
-
-
-## Running tests
-
-Get the flask app:
-
-    git clone https://elewis@svn.bcgsc.ca/bitbucket/scm/dat/vardb_expression_microservice.git
-    cd vardb_expression_microservice
-
-You will need to be on origin branch 'develop'.
-
-    python3 -m venv venv
-    source venv/bin/activate
-    pip install -U setuptools pip
-    pip install .[test] --index-url https://pypi.bcgsc.ca/gsc/packages/
-    export VDB_PASS='your password'
-    export VDB_USER='your username'
+    export VARDB_DB_USER = 'the relevant vardb user'
 
     pytest tests
 
 
-## How to use get_kiqrs_and_percentiles.py
-
-This script produces the iqrs and percentiles for a list of genes and rpkms, compared to an
-expression matrix in vardb.
-
-
-To use, you will need:
-- gateway login
-- pyshop login
-- hawq password and username
-- the id in vardb of the matrix you want to use. eg:
-    test_coadread_v9\
-    test_coadread_normal_v9
-- a csv file with two fields per line: gene_id and rpkm
-
-The input file should be an arbitrary number of lines starting with the header 'gene_id,rpkm', like the following:
-
->gene_id,rpkm \
->ENSG00000130540,0 \
->ENSG00000130538,0 \
->ENSG00000130489,57.1774 \
->ENSG00000130487,2.0327 \
->ENSG00000128408,1.1928
-
-The input file should be comma-delimited.
-
-At the moment the script expects ens69 gene names, and converts them to the gene naming system used
-the TCGA expression data.
-
-
-Steps:
-
-1. SSH into gateway.
-
-2. Set up venv, clone the repo and install dependencies:
-
-> python3 -m venv venv \
-> source venv/bin/activate \
-> pip install -U setuptools pip \
-> git clone https://elewis@svn.bcgsc.ca/bitbucket/scm/dat/vardb_expression_microservice.git
-> cd vardb_expression_microservice
-> pip install -r requirements.txt --index-url https://pypi.bcgsc.ca/gsc/packages/
-
-3. Add your hawq username and password to the environment, with the variables 'VDB_USER' and 'VDB_PASS':
-
-> export VDB_USER='your_username'
-> export VDB_PASS='your_password'
-
-4. Run the script:
-
-> python3 get_kiqrs_and_percentiles.py --matrix-id test_coadread_v9 --input-file /home/test_pog_rpkms.csv
-
-
-## Running test_kiqrs_and_percentiles.py
-
-You must be connected to gateway to run this script, and you must cd into the tests directory.
-
-The script generates two files, both in the tests directory:
-- an output file from running get_kiqrs_and_percentiles.py
-- an output file from comparing the above output file with the target results stored in target_results.tsv
-
-The script reports what the average discrepancy is between the actual and expected results and the number of genes for which there are major deviations from the expected results. More detailed information can be found by loading test_output.csv into pandas for direct inspection.
-
-
 ## Running with uwsgi
 
-To kill the existing uwsgi process if any, and dispose of the socket, pid and log:
+The vardb expression microservice runs on vardbmicro with uwsgi. The build and deployment plans are stored in bamboo.
 
-> kill `cat uwsgi.pid`; rm uwsgi.*
+To run the microservice with uwsgi locally:
+
+If necessary, kill the existing uwsgi process if any, and dispose of the socket, pid and log:
+
+    uwsgi --stop uwsgi.pid
+
+or
+
+    ps aux | grep uwsgi
+
+and then kill the earliest uwsgi process that isn't 'grep uwsgi'.
 
 To start a new uwsgi process:
 
-> uwsgi --ini config/development.ini --daemonize uwsgi.log --callable app
+    export VARDB_DB_PASS='the relevant vardb pass'
+    export FLASK_ENV='development'
+    uwsgi --ini config/development.ini --daemonize uwsgi.log --callable app
 
-If you are running this app locally, and you have a vardb2 username and password,
-you can then submit queries using eg Postman or a VS extension such as REST Client, as shown in the examples below:
-
-GET http://yourname.phage.bcgsc.ca:8080/expression/matrices
-content-type: application/json
-username: your_username
-password: your_password
-
-GET http://yourname.phage.bcgsc.ca:8080/expression/matrices/libraries/tcga_brca_er_negative_n_brca_er_matrices_v9
-content-type: application/json
-username: your_username
-password: your_password
-
-
-The query below shows the expected format for the body of a percentile and kiqr query:
-
-POST http://yourname.phage.bcgsc.ca:8080/expression/percentile_and_kiqr/tcga_brca_er_negative_n_brca_er_matrices_v9
-content-type: application/json
-username: your_username
-password: your_password
-
-[{"gene_id":"TNMD|64102", "rpkm":0.5},{"gene_id":"TSPAN6|7105", "rpkm":1.2}]
-
-
-## Querying vardbmicro
-
-This microservice should be available at vardbmicro.bcgsc.ca. To query:
-
-POST https://vardbmicro.bcgsc.ca/expression/gene-stats/tcga_brca_er_negative_n_brca_er_matrices_v9
-content-type: application/json
-username: your_username
-password: your_password
-
-[{"gene_id":"TNMD|64102", "rpkm":0.5},{"gene_id":"TSPAN6|7105", "rpkm":1.2}]
+If you specifically want to use the production config file, don't set the FLASK_ENV, and use config/production.ini instead of config/development.ini in the uwsgi command.
