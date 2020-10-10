@@ -5,7 +5,6 @@ import uuid
 from http import HTTPStatus
 
 import pandas as pd
-import flask
 from flask import request
 from flask_smorest import Blueprint, abort
 from marshmallow import Schema, fields, validate
