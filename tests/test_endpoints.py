@@ -3,8 +3,8 @@ import timeit
 from http import HTTPStatus
 
 import pytest
-
 import vardb_expression_api.main as vdbe_api
+
 
 MAX_QUERY_DURATION = 15
 MAX_KIQR_CALC_TIME = 15

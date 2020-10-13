@@ -23,7 +23,9 @@ Where more than one input gene name maps to a single gene name in the matrix, ea
 import pandas as pd
 from sqlalchemy import text
 from vardb_schema.tables.expression_matrix_tables import (
-    ExpressionMatrixCoverageValues, ExpressionMatrixRpkmQuartiles)
+    ExpressionMatrixCoverageValues,
+    ExpressionMatrixRpkmQuartiles,
+)
 from vardb_schema.tables.gene_models import GeneCrossReference
 from vardb_schema.tools.load_tools import full_name
 
