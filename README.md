@@ -4,11 +4,12 @@
 
 - [Prerequisites](#prerequisites)
 - [Querying vardbmicro](#querying-vardbmicro)
-- [Installing locally](#installing-locally)
-- [Exporting the FLASK_ENV variable](#exporting-the-flask_env-variable)
-- [Running the app with flask](#running-the-app-with-flask)
-- [Running tests](#running-tests)
-- [Running with uwsgi](#running-with-uwsgi)
+- [For developers](#for-developers)
+  - [Installing locally](#installing-locally)
+  - [Exporting the FLASK_ENV variable](#exporting-the-flask_env-variable)
+  - [Running the app with flask](#running-the-app-with-flask)
+  - [Running tests](#running-tests)
+  - [Running with uwsgi](#running-with-uwsgi)
 
 ## Prerequisites
 
@@ -44,7 +45,9 @@ The result of this query will be a token that you will need to add to the header
 A complete list of routes can be found at https://vardbmicro.bcgsc.ca/docs/spec.
 
 
-## Installing locally
+## For developers
+
+### Installing locally
 
 To run the app locally, using flask or uwsgi, first install:
 
@@ -59,7 +62,7 @@ To run the app locally, using flask or uwsgi, first install:
     export API_USER='your keycloak username'
     export VARDB_DB_PASS = 'the relevant vardb password'
 
-N.B. you don't have to export the VARDB_DB_USER, as there is a default vardb user in the app.
+Note - you don't have to export the VARDB_DB_USER, as there is a default vardb user in the app.
 But if you want to (if e.g. you don't have the password for the default user but you do have your own
 password, and you for some reason want to use the microservice to interface with the db instead of
 your own access), you can:
@@ -67,7 +70,7 @@ your own access), you can:
     export VARDB_DB_USER = 'the relevant vardb user'
 
 
-## Exporting the FLASK_ENV variable
+### Exporting the FLASK_ENV variable
 
 The config used to run the app is based on the env variable FLASK_ENV, which has default value 'production'. This may seem like a strange choice of default, but it is determined by flask. To use the development config, as you should for most dev/test purposes, you must
 
@@ -76,7 +79,7 @@ The config used to run the app is based on the env variable FLASK_ENV, which has
 before running the app or tests. The export statement is included in all instructions below.
 
 
-## Running the app with flask
+### Running the app with flask
 
 Install the app as above. Then,
 
@@ -87,14 +90,14 @@ Then in a browser go to
     http://127.0.0.1:5000/matrices
 
 
-## Running tests
+### Running tests
 
 Install the app as shown above. Then run
 
     export FLASK_ENV='development' pytest tests
 
 
-## Running with uwsgi
+### Running with uwsgi
 
 The vardb expression microservice runs on vardbmicro with uwsgi. The build and deployment plans are stored in bamboo.
 
