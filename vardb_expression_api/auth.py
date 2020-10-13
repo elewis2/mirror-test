@@ -16,10 +16,10 @@ def validate_token(request):
         # decode the token
         content = pyjwt.decode(
             request.headers.get('Authorization'),
-            current_app.keycloak_key,
+            current_app.config.keycloak['key'],
             'utf-8',
             algorithms=['RS256'],
-            audience=current_app.keycloak_config['aud'],
+            audience=current_app.config.keycloak['aud'],
         )
         return content
     except Exception as e:

@@ -1,8 +1,9 @@
 from flask import abort
 from sqlalchemy import text
-from vardb_expression_api import db
 from vardb_schema.tables.expression_matrix_tables import ExpressionMatrices
 from vardb_schema.tools.load_tools import full_name
+
+from vardb_expression_api import db
 
 
 def put_gene_ids_and_rpkms_into_db(conn, temp_tablename, df):

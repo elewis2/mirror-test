@@ -9,6 +9,14 @@ from flask import request
 from flask_smorest import Blueprint, abort
 from marshmallow import Schema, fields, validate
 from sqlalchemy import text
+from vardb_schema.tables.expression_matrix_tables import (
+    ExpressionMatrices,
+    ExpressionMatrixGenes,
+    ExpressionMatrixLibraries,
+)
+from vardb_schema.tables.metadata import Library
+from vardb_schema.tools.load_tools import full_name
+
 from vardb_expression_api import db
 from vardb_expression_api.auth import validate_token
 from vardb_expression_api.db.expression import (
@@ -22,13 +30,6 @@ from vardb_expression_api.db.stats import (
     get_percentile_and_kiqr,
     map_input_genes_to_matrix_gene_versions,
 )
-from vardb_schema.tables.expression_matrix_tables import (
-    ExpressionMatrices,
-    ExpressionMatrixGenes,
-    ExpressionMatrixLibraries,
-)
-from vardb_schema.tables.metadata import Library
-from vardb_schema.tools.load_tools import full_name
 
 
 class MatrixSchema(Schema):
@@ -120,6 +121,7 @@ def get_libraries_for_matrix(matrix_id):
     """
     Gets the list of libraries in the matrix with the specified id
     """
+
     token = validate_token(request)
 
     conn = db.get_conn()

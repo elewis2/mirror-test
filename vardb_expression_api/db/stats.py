@@ -22,7 +22,6 @@ Where more than one input gene name maps to a single gene name in the matrix, ea
 """
 import pandas as pd
 from sqlalchemy import text
-
 from vardb_schema.tables.expression_matrix_tables import (
     ExpressionMatrixCoverageValues,
     ExpressionMatrixRpkmQuartiles,

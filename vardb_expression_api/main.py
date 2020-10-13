@@ -1,4 +1,5 @@
 """Provides main app entrypoint."""
+import configparser
 import os
 
 import pkg_resources
@@ -7,13 +8,13 @@ from flask import Flask
 from flask_smorest import Api
 from vardb_schema.tools.parsers import get_parser
 
-from vardb_expression_api import config
+import config
 from vardb_expression_api.routes import expression, token
 
 APP_NAME = 'vardb_expression_api'
 
 
-class Config:
+class OpenApiConfig:
     API_TITLE = APP_NAME
     API_VERSION = pkg_resources.get_distribution(APP_NAME).version
     OPENAPI_VERSION = '3'
@@ -24,20 +25,25 @@ class Config:
 
 
 app = Flask(__name__)
-app.config.from_object(Config)
+app.config.from_object(OpenApiConfig)
 
 api = Api(app)
 api.register_blueprint(token.blueprint)
 api.register_blueprint(expression.blueprint)
 
-
-if os.environ.get('VARDBMICRO_ENV', False) == 'DEV':
-    app.keycloak_config = config.DEV_KEYCLOAK
+global_config_path = config.__path__._path[0]
+if app.env == 'production':
+    current_config_path = os.path.join(global_config_path, 'production.ini')
 else:
-    app.keycloak_config = config.PROD_KEYCLOAK
+    current_config_path = os.path.join(global_config_path, 'development.ini')
 
-with open(app.keycloak_config['keyfile'], 'r') as keycloak_keyfile:
-    app.keycloak_key = keycloak_keyfile.read()
+current_config = configparser.ConfigParser()
+current_config.read(current_config_path)
+app.config.keycloak = current_config['keycloak']
+app.config.db = current_config['db']
+
+with open(app.config.keycloak['keyfile'], 'r') as keycloak_keyfile:
+    app.config.keycloak['key'] = keycloak_keyfile.read()
 
 
 if __name__ == '__main__':
