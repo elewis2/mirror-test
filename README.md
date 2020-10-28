@@ -95,7 +95,7 @@ Install the app as above. Then,
 export FLASK_ENV='development' FLASK_APP=vardb_expression_api/main.py flask run -h 0.0.0.0
 ```
 
-Then in a browser go to http://127.0.0.1:5000/matrices
+Then in a browser go to [http://127.0.0.1:5000/matrices](http://127.0.0.1:5000/matrices)
 
 ### Running tests
 
