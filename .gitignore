@@ -4,6 +4,7 @@ venv*
 __pycache__/
 .vscode/
 instance/
+.mypy_cache
 
 .pytest_cache/
 .coverage
