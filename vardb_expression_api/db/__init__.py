@@ -1,13 +1,13 @@
 """Provides an interface with vardb."""
-
 import os
+from typing import Dict, List
 
 from flask import current_app, g, jsonify
 from sqlalchemy import create_engine
 from sqlalchemy.engine.url import URL
 
 
-def jsonify_result(result_list):
+def jsonify_result(result_list: List) -> Dict:
     """
     JSON-formats query results.
 
