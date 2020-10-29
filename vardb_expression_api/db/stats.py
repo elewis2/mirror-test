@@ -27,7 +27,7 @@ import sqlalchemy
 from sqlalchemy import text
 from vardb_schema.tables.expression_matrix_tables import (
     ExpressionMatrixCoverageValues,
-    ExpressionMatrixRpkmQuartiles,
+    ExpressionMatrixQuartiles,
 )
 from vardb_schema.tables.gene_models import GeneCrossReference
 from vardb_schema.tools.load_tools import full_name
@@ -57,7 +57,7 @@ def calculate_kiqrs(
         expression_value_q2 AS median,
         expression_value_q3 - expression_value_q1 AS iqr
     FROM
-        { full_name(ExpressionMatrixRpkmQuartiles) }
+        { full_name(ExpressionMatrixQuartiles) }
     WHERE
         matrix_id = '{matrix_id}';
 
@@ -493,7 +493,7 @@ def calculate_kiqr_for_single_gene(
                 ELSE (:input_expression_value - expression_value_q2) /(expression_value_q3 - expression_value_q1)
             END AS kiqr
         FROM
-            { full_name(ExpressionMatrixRpkmQuartiles) }
+            { full_name(ExpressionMatrixQuartiles) }
         WHERE
             matrix_id = :matrix_id
             AND gene_id = :gene_id;

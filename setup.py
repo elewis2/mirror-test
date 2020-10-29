@@ -2,7 +2,7 @@ from setuptools import find_packages, setup
 
 INSTALL_REQS = [
     'flask==1.1.1',
-    'vardb_schema>=0.2.0',
+    'vardb_schema>=0.16.0',
     'argparse-env==0.1.0',
     'PyJWT',
     'flask-smorest==0.25.0',
