@@ -9,19 +9,11 @@ from flask import request
 from flask_smorest import Blueprint, abort
 from marshmallow import Schema, fields, validate
 from sqlalchemy import text
-from vardb_schema.tables.expression_matrix_tables import (
-    ExpressionMatrices,
-    ExpressionMatrixGenes,
-    ExpressionMatrixLibraries,
-)
-from vardb_schema.tables.metadata import Library
-from vardb_schema.tools.load_tools import full_name
-
 from vardb_expression_api import db
 from vardb_expression_api.auth import validate_token
 from vardb_expression_api.db.expression import (
     check_matrix_access,
-    put_gene_ids_and_rpkms_into_db,
+    put_gene_ids_and_expression_values_into_db,
     verify_matrix_id,
 )
 from vardb_expression_api.db.stats import (
@@ -30,6 +22,13 @@ from vardb_expression_api.db.stats import (
     get_percentile_and_kiqr,
     map_input_genes_to_matrix_gene_versions,
 )
+from vardb_schema.tables.expression_matrix_tables import (
+    ExpressionMatrices,
+    ExpressionMatrixGenes,
+    ExpressionMatrixLibraries,
+)
+from vardb_schema.tables.metadata import Library
+from vardb_schema.tools.load_tools import full_name
 
 
 class MatrixSchema(Schema):
@@ -50,9 +49,9 @@ class LibrarySchema(Schema):
 
 
 class InputRpkmSchema(Schema):
-    rpkm = fields.Float(
+    expression_value = fields.Float(
         required=True,
-        description='The experimental rpkm value for the current gene to compare to the current matrix',
+        description='The experimental expression_value value for the current gene to compare to the current matrix',
     )
 
 
@@ -80,7 +79,7 @@ class StatsSchema(Schema):
 class StatsVerboseSchema(StatsSchema):
     input_gene_id = fields.String(description='The input gene ID')
     mapped_gene_id = fields.String(description='The ID of the gene as it appears in the matrix')
-    rpkm = fields.Float(description='The input RPKM')
+    expression_value = fields.Float(description='The input RPKM')
     percentile = fields.Float(
         description='The percentile of the input RPKM as compared to the values in the matrix'
     )
@@ -173,7 +172,7 @@ def gene_stats_multiple(body, matrix_id):
     """
     Batch calculate the stats against the current matrix
 
-    Calculate percentile and kIQR for input rpkm values against the current matrix
+    Calculate percentile and kIQR for input expression_value values against the current matrix
     """
     token = validate_token(request)
     df = pd.DataFrame(body['data'])
@@ -186,7 +185,7 @@ def gene_stats_multiple(body, matrix_id):
         check_matrix_access(token, matrix_id)
         raw_input_tablename = f'raw_input_{matrix_id}'
         session = get_session_id()
-        put_gene_ids_and_rpkms_into_db(conn, raw_input_tablename, df)
+        put_gene_ids_and_expression_values_into_db(conn, raw_input_tablename, df)
         mapped_gene_ids = map_input_genes_to_matrix_gene_versions(
             conn, session, matrix_id, raw_input_tablename
         )
@@ -203,7 +202,7 @@ def gene_stats_single(body, matrix_id, gene_id):
     """
     Calculate the stats for a given gene against the current matrix
 
-    Gets the percentile and kiqr of an rpkm value for a single gene compared to the current matrix
+    Gets the percentile and kiqr of an expression_value value for a single gene compared to the current matrix
     """
     token = validate_token(request)
 
@@ -213,8 +212,10 @@ def gene_stats_single(body, matrix_id, gene_id):
             abort(HTTPStatus.NOT_FOUND, 'matrix id not found')
 
         check_matrix_access(token, matrix_id)
-        percentile = calculate_percentile_for_single_gene(conn, matrix_id, gene_id, body['rpkm'])
-        kiqr = calculate_kiqr_for_single_gene(conn, matrix_id, gene_id, body['rpkm'])
+        percentile = calculate_percentile_for_single_gene(
+            conn, matrix_id, gene_id, body['expression_value']
+        )
+        kiqr = calculate_kiqr_for_single_gene(conn, matrix_id, gene_id, body['expression_value'])
         return db.jsonify_result([{"percentile": percentile, "kiqr": kiqr}])
 
 

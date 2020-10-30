@@ -1,25 +1,30 @@
+from typing import Dict
+
+import pandas
+import sqlalchemy
 from flask import abort
 from sqlalchemy import text
+from vardb_expression_api import db
 from vardb_schema.tables.expression_matrix_tables import ExpressionMatrices
 from vardb_schema.tools.load_tools import full_name
 
-from vardb_expression_api import db
 
-
-def put_gene_ids_and_rpkms_into_db(conn, temp_tablename, df):
+def put_gene_ids_and_expression_values_into_db(
+    conn: sqlalchemy.engine.Connection, temp_tablename: str, df: pandas.DataFrame
+) -> None:
     """
-    Enters gene-id and rpkm pairs into the db in preparation for percentile/kiqr calculations.
+    Enters gene-id and expression_value pairs into the db in preparation for percentile/kiqr calculations.
 
     Args:
         conn: the connection to the db
-        temp_tablename: the name to use for the gene-id/rpkm table
+        temp_tablename: the name to use for the gene-id/expression_value table
         df: the df containing the data to input
     """
     conn.execute(
         f"""
     DROP TABLE IF EXISTS { temp_tablename } CASCADE;
 
-    CREATE temp TABLE { temp_tablename } (gene_id text, rpkm float);
+    CREATE temp TABLE { temp_tablename } (gene_id text, expression_value float);
 
     """
     )
@@ -28,28 +33,28 @@ def put_gene_ids_and_rpkms_into_db(conn, temp_tablename, df):
         lambda row: conn.execute(
             text(
                 f"""INSERT INTO
-                { temp_tablename } (gene_id, rpkm)
+                { temp_tablename } (gene_id, expression_value)
             VALUES
-                (:gene_id, :rpkm);"""
+                (:gene_id, :expression_value);"""
             ),
             gene_id=row.gene_id,
-            rpkm=row.rpkm,
+            expression_value=row.expression_value,
         ),
         axis=1,
     )
 
 
-def verify_matrix_id(conn, matrix_id):
+def verify_matrix_id(conn: sqlalchemy.engine.Connection, matrix_id: str) -> bool:
     """
     Checks that the matrix id is in the database. Checks that the most recent version
     of the matrix does not have the 'deleted' flag.
 
     Args:
-        matrix_id (str): the id to check for
-        conn (sqlalchemy.engine.Connection): the connection to the db
+        matrix_id: the id to check for
+        conn: the connection to the db
 
     Returns:
-        matrix_id_found (bool): True if the matrix id is found
+        matrix_id_found: True if the matrix id is found
     """
     stmt = text(
         f"""SELECT
@@ -80,7 +85,7 @@ def verify_matrix_id(conn, matrix_id):
     return matrix_id_found
 
 
-def check_matrix_access(token, matrix_id):
+def check_matrix_access(token: Dict, matrix_id: str) -> None:
     realm_access_roles = token['realm_access']['roles']
     if 'vardb' in realm_access_roles:
         return

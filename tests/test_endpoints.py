@@ -5,7 +5,6 @@ from http import HTTPStatus
 import pytest
 import vardb_expression_api.main as vdbe_api
 
-
 MAX_QUERY_DURATION = 15
 MAX_KIQR_CALC_TIME = 15
 
@@ -30,10 +29,10 @@ FAKE_GENE_ID = 'fake_gene_id'
 
 TEST_JSON_INPUT = {
     'data': [
-        {"gene_id": SAMPLE_A_INPUT_NAME, "rpkm": SAMPLE_A_INPUT_RPKM},
-        {"gene_id": SAMPLE_B_INPUT_NAME, "rpkm": SAMPLE_B_INPUT_RPKM},
-        {"gene_id": FAKE_GENE_ID, "rpkm": 0.12},
-        {"gene_id": GENE_ID_NOT_EXPECTED_IN_COVERAGE, "rpkm": 0.34},
+        {"gene_id": SAMPLE_A_INPUT_NAME, "expression_value": SAMPLE_A_INPUT_RPKM},
+        {"gene_id": SAMPLE_B_INPUT_NAME, "expression_value": SAMPLE_B_INPUT_RPKM},
+        {"gene_id": FAKE_GENE_ID, "expression_value": 0.12},
+        {"gene_id": GENE_ID_NOT_EXPECTED_IN_COVERAGE, "expression_value": 0.34},
     ]
 }
 
@@ -75,7 +74,8 @@ def pak_result_single_input(session_client):
     """Takes a relatively long time to run this query, and there are many tests on it,
     so run once, do multiple tests on output."""
     return session_client.post(
-        f'/matrices/{TEST_MATRIX_ID}/genes/{SAMPLE_A_ID}/stats', json={"rpkm": SAMPLE_A_INPUT_RPKM}
+        f'/matrices/{TEST_MATRIX_ID}/genes/{SAMPLE_A_ID}/stats',
+        json={"expression_value": SAMPLE_A_INPUT_RPKM},
     )
 
 
@@ -192,21 +192,21 @@ class TestCalculationsOnSingleInput:
     def test_single_input_gene_stats_success_status_code(self, client):
         result = client.post(
             f'/matrices/{TEST_MATRIX_ID}/genes/{SAMPLE_A_ID}/stats',
-            json={"rpkm": SAMPLE_A_INPUT_RPKM},
+            json={"expression_value": SAMPLE_A_INPUT_RPKM},
         )
         assert result.status_code == HTTPStatus.OK
 
     def test_single_input_gene_stats_success_got_num_expected_results(self, client):
         result = client.post(
             f'/matrices/{TEST_MATRIX_ID}/genes/{SAMPLE_A_ID}/stats',
-            json={"rpkm": SAMPLE_A_INPUT_RPKM},
+            json={"expression_value": SAMPLE_A_INPUT_RPKM},
         )
         assert len(result.get_json()['result']) == 1
 
     def test_single_input_gene_stats_sample_a_percentile_ok(self, client):
         result = client.post(
             f'/matrices/{TEST_MATRIX_ID}/genes/{SAMPLE_A_ID}/stats',
-            json={"rpkm": SAMPLE_A_INPUT_RPKM},
+            json={"expression_value": SAMPLE_A_INPUT_RPKM},
         )
         print(result)
         assert round(result.get_json()['result'][0]['percentile'], 2) == SAMPLE_A_PERC
@@ -214,21 +214,21 @@ class TestCalculationsOnSingleInput:
     def test_single_input_gene_stats_sample_a_kiqr_ok(self, client):
         result = client.post(
             f'/matrices/{TEST_MATRIX_ID}/genes/{SAMPLE_A_ID}/stats',
-            json={"rpkm": SAMPLE_A_INPUT_RPKM},
+            json={"expression_value": SAMPLE_A_INPUT_RPKM},
         )
         assert round(result.get_json()['result'][0]['kiqr'], 2) == SAMPLE_A_KIQR
 
     def test_single_input_gene_stats_sample_b_percentile_ok(self, client):
         result = client.post(
             f'/matrices/{TEST_MATRIX_ID}/genes/{SAMPLE_B_ID}/stats',
-            json={"rpkm": SAMPLE_B_INPUT_RPKM},
+            json={"expression_value": SAMPLE_B_INPUT_RPKM},
         )
         assert round(result.get_json()['result'][0]['percentile'], 2) == SAMPLE_B_PERC
 
     def test_single_input_gene_stats_sample_b_kiqr_ok(self, client):
         result = client.post(
             f'/matrices/{TEST_MATRIX_ID}/genes/{SAMPLE_B_ID}/stats',
-            json={"rpkm": SAMPLE_B_INPUT_RPKM},
+            json={"expression_value": SAMPLE_B_INPUT_RPKM},
         )
         assert round(result.get_json()['result'][0]['kiqr'], 2) == SAMPLE_B_KIQR
 

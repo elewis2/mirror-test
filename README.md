@@ -1,49 +1,53 @@
 
 # VarDB Expression Microservice
 
-
 - [Prerequisites](#prerequisites)
-- [Querying vardbmicro](#querying-vardbmicro)
+- [Getting Started](#getting-started)
 - [For developers](#for-developers)
   - [Installing locally](#installing-locally)
   - [Exporting the FLASK_ENV variable](#exporting-the-flask_env-variable)
   - [Running the app with flask](#running-the-app-with-flask)
   - [Running tests](#running-tests)
-  - [Running with uwsgi](#running-with-uwsgi)
+  - [Deployment (UWSGI)](#deployment-uwsgi)
 
 ## Prerequisites
 
-The vardb expression microservice should be running at https://vardbmicro.bcgsc.ca.
-
+The vardb expression microservice should be running at [https://vardbmicro.bcgsc.ca](https://vardbmicro.bcgsc.ca). The open api specfication can be found at the [/docs/spec](https://vardbmicro.bcgsc.ca/docs/spec) route.
 
 To use vardbmicro, you will need VPN access to the BCGSC, and a username and password for BCGSC keycloak.
 
+To run the app locally, either with flask or uwsgi, you will need a username and password for BCGSC keycloak, as well as the appropriate hawq password. The app is expected to be run locally only for development purposes.
 
-To run the app locally, either with flask or uwsgi, you will need a username and password for BCGSC keycloak, as well as the appropriate hawq password. The app is expected to be run locally only for development purposes. If you do not have the hawq password, you should use https://vardbmicro.bcgsc.ca.
+## Getting Started
 
+The vardb expression microservice uses token authorization. Your first query will need to be to get a token. This token can then be used in the header for all subsequent requests until it expires. Once the token as expired, a new token will need to be fetched.
 
-## Querying vardbmicro
+The example below demonstrates fetching a token using python and then fetching the list
+of available matrices using the token
 
-The vardb expression microservice uses token authorization. Your first query will need to be to get a token. Put your username and password in the body of the request:
+```python
+import requests
 
-    POST https://vardbmicro.bcgsc.ca/token
-    content-type: application/json
+URL = 'https://vardbmicro.bcgsc.ca'
 
-    {"username":"<your-keycloak-username>", "password":"<your-keycloak-password>"}
+# Fetch the authentication token (login to the API)
+body = requests.post(
+    f'{URL}/token', json={'username': '<YOUR USERNAME>', 'password': '<YOUR PASSWORD>'}
+).json()
+token = body['token']
 
+# now use this token for subsequent requests
 
-The result of this query will be a token that you will need to add to the headers for all subsequent queries:
+# fetch a list of the available matrices
+body = requests.get(
+    f'{URL}/matrices', headers={'Authorization': token, 'Accept': 'application/json'}
+).json()
 
+for matrix in body['result']:
+    print(matrix['id'])
+```
 
-    POST https://vardbmicro.bcgsc.ca/matrices/tcga_brca_er_negative_n_brca_er_matrices_v9/genes/TSPAN6|7105_hg19/stats
-    content-type: application/json
-    Authorization: <token>
-
-    {"rpkm":1.2}
-
-
-A complete list of routes can be found at https://vardbmicro.bcgsc.ca/docs/spec.
-
+A complete list of routes available can be found in the [open api specfication](https://vardbmicro.bcgsc.ca/docs/spec).
 
 ## For developers
 
@@ -51,53 +55,57 @@ A complete list of routes can be found at https://vardbmicro.bcgsc.ca/docs/spec.
 
 To run the app locally, using flask or uwsgi, first install:
 
-    git clone https://elewis@svn.bcgsc.ca/bitbucket/scm/dat/vardb_expression_microservice.git
-    cd vardb_expression_microservice
+```bash
+git clone https://elewis@svn.bcgsc.ca/bitbucket/scm/dat/vardb_expression_microservice.git
+cd vardb_expression_microservice
 
-    python3 -m venv venv
-    source venv/bin/activate
-    pip install -U setuptools pip
-    pip install . --index-url https://pypi.bcgsc.ca/gsc/packages/
-    export API_PASS='your keycloak password'
-    export API_USER='your keycloak username'
-    export VARDB_DB_PASS = 'the relevant vardb password'
+python3 -m venv venv
+source venv/bin/activate
+pip install -U setuptools pip
+pip install . --index-url https://pypi.bcgsc.ca/gsc/packages/
+export API_PASS='your keycloak password'
+export API_USER='your keycloak username'
+export VARDB_DB_PASS = 'the relevant vardb password'
+```
 
 Note - you don't have to export the VARDB_DB_USER, as there is a default vardb user in the app.
 But if you want to (if e.g. you don't have the password for the default user but you do have your own
 password, and you for some reason want to use the microservice to interface with the db instead of
 your own access), you can:
 
-    export VARDB_DB_USER = 'the relevant vardb user'
-
+```bash
+export VARDB_DB_USER = 'the relevant vardb user'
+```
 
 ### Exporting the FLASK_ENV variable
 
 The config used to run the app is based on the env variable FLASK_ENV, which has default value 'production'. This may seem like a strange choice of default, but it is determined by flask. To use the development config, as you should for most dev/test purposes, you must
 
-    export FLASK_ENV='development'
+```bash
+export FLASK_ENV='development'
+```
 
 before running the app or tests. The export statement is included in all instructions below.
-
 
 ### Running the app with flask
 
 Install the app as above. Then,
 
-    export FLASK_ENV='development' FLASK_APP=vardb_expression_api/main.py flask run -h 0.0.0.0
+```bash
+export FLASK_ENV='development' FLASK_APP=vardb_expression_api/main.py flask run -h 0.0.0.0
+```
 
-Then in a browser go to
-
-    http://127.0.0.1:5000/matrices
-
+Then in a browser go to [http://127.0.0.1:5000/matrices](http://127.0.0.1:5000/matrices)
 
 ### Running tests
 
 Install the app as shown above. Then run
 
-    export FLASK_ENV='development' pytest tests
+```bash
+export FLASK_ENV='development' pytest tests
+```
 
-
-### Running with uwsgi
+### Deployment (UWSGI)
 
 The vardb expression microservice runs on vardbmicro with uwsgi. The build and deployment plans are stored in bamboo.
 
@@ -107,14 +115,20 @@ Install the app as shown above.
 
 To start a new uwsgi process:
 
-    export FLASK_ENV='development' uwsgi --ini config/development.ini --daemonize uwsgi.log --callable app
+```bash
+export FLASK_ENV='development' uwsgi --ini config/development.ini --daemonize uwsgi.log --callable app
+```
 
 If you need to kill the previous uwsgi process AND YOU ARE NOT ON VARDBMICRO, do the following:
 
-    uwsgi --stop uwsgi.pid
+```bash
+uwsgi --stop uwsgi.pid
+```
 
 or
 
-    ps aux | grep uwsgi
+```bash
+ps aux | grep uwsgi
+```
 
 and then kill the earliest uwsgi process that isn't 'grep uwsgi'.  DO NOT RUN THESE COMMANDS ON VARDBMICRO as you will kill the production deployment.
