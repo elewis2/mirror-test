@@ -8,7 +8,6 @@ from vardb_expression_api import db
 from vardb_schema.tables.expression_matrix_tables import ExpressionMatrices
 from vardb_schema.tools.load_tools import full_name
 import numpy as np
-import time
 import math
 
 
@@ -35,7 +34,7 @@ def put_gene_ids_and_expression_values_into_db(
 
     # splits the df into chunks and executes one insert statement per chunk.
     num_chunks = math.ceil(len(df) / 200)
-    chunks = np.array_split(df, num_chunks)
+q    chunks = np.array_split(df, num_chunks)
 
     for chunk in chunks:
         values = chunk.apply(lambda row: f"('{row.gene_id}',{row.expression_value})", axis=1)
