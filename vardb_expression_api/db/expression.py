@@ -34,7 +34,7 @@ def put_gene_ids_and_expression_values_into_db(
 
     # splits the df into chunks and executes one insert statement per chunk.
     num_chunks = math.ceil(len(df) / 200)
-q    chunks = np.array_split(df, num_chunks)
+    chunks = np.array_split(df, num_chunks)
 
     for chunk in chunks:
         values = chunk.apply(lambda row: f"('{row.gene_id}',{row.expression_value})", axis=1)
