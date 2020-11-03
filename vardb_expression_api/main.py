@@ -27,7 +27,18 @@ class OpenApiConfig:
 app = Flask(__name__)
 app.config.from_object(OpenApiConfig)
 
-api = Api(app)
+api = Api(
+    app,
+    spec_kwargs={
+        'info': {
+            'description': '''
+This microservice provides access to the RNA expression matrices. All Requests should
+start with the `/token` endpoint to retrieve the authentication token. This is passed to
+all subsequent requests using the Authorization header.
+        '''.strip()
+        }
+    },
+)
 api.register_blueprint(token.blueprint)
 api.register_blueprint(expression.blueprint)
 
