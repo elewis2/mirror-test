@@ -26,6 +26,7 @@ from vardb_schema.tables.expression_matrix_tables import (
     ExpressionMatrices,
     ExpressionMatrixGenes,
     ExpressionMatrixLibraries,
+    ExpressionMatrixCoverageValues,
 )
 from vardb_schema.tables.metadata import Library
 from vardb_schema.tools.load_tools import full_name
@@ -165,6 +166,35 @@ def get_genes_for_matrix(matrix_id):
         abort(HTTPStatus.NOT_FOUND, 'matrix id not found')
 
 
+@blueprint.route('/<string:matrix_id>/genes/<string:gene_id>/expression-values', methods=['GET'])
+@blueprint.response(result_schema(GeneSchema))
+def get_gene_values_for_matrix(matrix_id, gene_id):
+    """
+    Gets the list of expression values for the given gene in the given matrix.
+    """
+    conn = db.get_conn()
+    matrix_id_found = verify_matrix_id(conn, matrix_id)
+    if matrix_id_found:
+        stmt = text(
+            f"select gene_id from {full_name(ExpressionMatrixGenes)} where matrix_id = :m_id;"
+        )
+        genes_for_matrix = conn.execute(stmt, m_id=matrix_id).fetchall()
+        if gene_id in genes_for_matrix:
+            stmt = text(
+                f"""
+            select gene_id, expression_value from {full_name(ExpressionMatrixCoverageValues)}
+            where matrix_id = :m_id
+            and gene_id = :g_id;
+            """
+            )
+            expression_values_for_gene = conn.execute(stmt, m_id=matrix_id, g_id=gene_id).fetchall()
+            return db.jsonify_result(expression_values_for_gene)
+        else:
+            abort(HTTPStatus.NOT_FOUND, 'gene id not found in matrix')
+    else:
+        abort(HTTPStatus.NOT_FOUND, 'matrix id not found')
+
+
 @blueprint.route('/<string:matrix_id>/stats', methods=['POST'])
 @blueprint.arguments(InputRpkmGeneListSchema)
 @blueprint.response(result_schema(StatsVerboseSchema))
@@ -186,12 +216,17 @@ def gene_stats_multiple(body, matrix_id):
         raw_input_tablename = f'raw_input_{matrix_id}'
         session = get_session_id()
         put_gene_ids_and_expression_values_into_db(conn, raw_input_tablename, df)
+        print('made it past input')
         mapped_gene_ids = map_input_genes_to_matrix_gene_versions(
             conn, session, matrix_id, raw_input_tablename
         )
+        print('made it past gene mapping')
+
         output = get_percentile_and_kiqr(
             conn, session, matrix_id, raw_input_tablename, mapped_gene_ids
         )
+        print('made it past output')
+
         return db.jsonify_result(output)
 
 
