@@ -44,6 +44,10 @@ class GeneSchema(Schema):
     gene_id = fields.String()
 
 
+class ExpressionValueSchema(Schema):
+    gene_id = fields.String()
+
+
 class LibrarySchema(Schema):
     id = fields.UUID()
     library_name = fields.String()
@@ -167,7 +171,7 @@ def get_genes_for_matrix(matrix_id):
 
 
 @blueprint.route('/<string:matrix_id>/genes/<string:gene_id>/expression-values', methods=['GET'])
-@blueprint.response(result_schema(GeneSchema))
+@blueprint.response(result_schema(ExpressionValueSchema))
 def get_gene_values_for_matrix(matrix_id, gene_id):
     """
     Gets the list of expression values for the given gene in the given matrix.
@@ -179,10 +183,10 @@ def get_gene_values_for_matrix(matrix_id, gene_id):
             f"select gene_id from {full_name(ExpressionMatrixGenes)} where matrix_id = :m_id;"
         )
         genes_for_matrix = conn.execute(stmt, m_id=matrix_id).fetchall()
-        if gene_id in genes_for_matrix:
+        if gene_id in [item[0] for item in genes_for_matrix]:
             stmt = text(
                 f"""
-            select gene_id, expression_value from {full_name(ExpressionMatrixCoverageValues)}
+            select expression_value from {full_name(ExpressionMatrixCoverageValues)}
             where matrix_id = :m_id
             and gene_id = :g_id;
             """
