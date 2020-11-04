@@ -8,7 +8,6 @@ from vardb_expression_api import db
 from vardb_schema.tables.expression_matrix_tables import ExpressionMatrices
 from vardb_schema.tools.load_tools import full_name
 import numpy as np
-import time
 import math
 
 

@@ -92,7 +92,7 @@ before running the app or tests. The export statement is included in all instruc
 Install the app as above. Then,
 
 ```bash
-export FLASK_ENV='development' FLASK_APP=vardb_expression_api/main.py flask run -h 0.0.0.0
+FLASK_ENV='development' FLASK_APP=vardb_expression_api/main.py flask run -h 0.0.0.0
 ```
 
 Then in a browser go to [http://127.0.0.1:5000/matrices](http://127.0.0.1:5000/matrices)
@@ -102,7 +102,7 @@ Then in a browser go to [http://127.0.0.1:5000/matrices](http://127.0.0.1:5000/m
 Install the app as shown above. Then run
 
 ```bash
-export FLASK_ENV='development' pytest tests
+FLASK_ENV='development' pytest tests
 ```
 
 ### Deployment (UWSGI)
@@ -116,7 +116,7 @@ Install the app as shown above.
 To start a new uwsgi process:
 
 ```bash
-export FLASK_ENV='development' uwsgi --ini config/development.ini --daemonize uwsgi.log --callable app
+FLASK_ENV='development' uwsgi --ini config/development.ini --daemonize uwsgi.log --callable app
 ```
 
 If you need to kill the previous uwsgi process AND YOU ARE NOT ON VARDBMICRO, do the following:
