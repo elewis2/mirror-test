@@ -6,6 +6,7 @@ from http import HTTPStatus
 import pandas as pd
 import pytest
 import vardb_expression_api.main as vdbe_api
+import tests
 
 MAX_QUERY_DURATION = 15
 MAX_KIQR_CALC_TIME = 15
@@ -190,8 +191,12 @@ class TestCalculationsOnMultipleInputs:
         assert gene_result['unique_mapped_gene_id_pair'] == SAMPLE_B_ID
 
     def test_gene_stats_results_runtime(self, client):
-        df = pd.read_csv('tests/tcga_test_values.csv', names=['gene_id', 'expression_value'])
+
+        test_values_path = os.path.join(tests.__path__[0], 'tcga_test_values.csv')
+
+        df = pd.read_csv(test_values_path, names=['gene_id', 'expression_value'])
         input_data = df.to_dict(orient='records')
+
         start = datetime.datetime.now()
         stats = client.post(
             f'/matrices/{TEST_MATRIX_ID}/stats',
