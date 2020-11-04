@@ -1,7 +1,9 @@
+import datetime
 import os
 import timeit
 from http import HTTPStatus
 
+import pandas as pd
 import pytest
 import vardb_expression_api.main as vdbe_api
 
@@ -186,6 +188,19 @@ class TestCalculationsOnMultipleInputs:
         assert round(gene_result['percentile'], 2) == SAMPLE_B_PERC
         assert round(gene_result['kiqr'], 2) == SAMPLE_B_KIQR
         assert gene_result['unique_mapped_gene_id_pair'] == SAMPLE_B_ID
+
+    def test_gene_stats_results_runtime(self, client):
+        df = pd.read_csv('tests/tcga_test_values.csv', names=['gene_id', 'expression_value'])
+        input_data = df.to_dict(orient='records')
+        start = datetime.datetime.now()
+        stats = client.post(
+            f'/matrices/{TEST_MATRIX_ID}/stats',
+            json={"data": input_data},
+        )
+        total = datetime.datetime.now() - start
+        result_df = pd.DataFrame(stats.json)
+        assert result_df.shape[0] == 303
+        assert total.total_seconds() < 25
 
 
 class TestCalculationsOnSingleInput:
