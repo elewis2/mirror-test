@@ -46,6 +46,7 @@ class GeneSchema(Schema):
 
 class ExpressionValueSchema(Schema):
     gene_id = fields.String()
+    expression_value = fields.Float()
 
 
 class LibrarySchema(Schema):
@@ -186,7 +187,7 @@ def get_all_expression_values_for_gene_in_matrix(matrix_id, gene_id):
         if gene_id in [item[0] for item in genes_for_matrix]:
             stmt = text(
                 f"""
-            select expression_value from {full_name(ExpressionMatrixCoverageValues)}
+            select analysis_id, expression_value from {full_name(ExpressionMatrixCoverageValues)}
             where matrix_id = :m_id
             and gene_id = :g_id;
             """
