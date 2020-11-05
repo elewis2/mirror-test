@@ -220,16 +220,12 @@ def gene_stats_multiple(body, matrix_id):
         raw_input_tablename = f'raw_input_{matrix_id}'
         session = get_session_id()
         put_gene_ids_and_expression_values_into_db(conn, raw_input_tablename, df)
-        print('made it past input')
         mapped_gene_ids = map_input_genes_to_matrix_gene_versions(
             conn, session, matrix_id, raw_input_tablename
         )
-        print('made it past gene mapping')
-
         output = get_percentile_and_kiqr(
             conn, session, matrix_id, raw_input_tablename, mapped_gene_ids
         )
-        print('made it past output')
 
         return db.jsonify_result(output)
 
