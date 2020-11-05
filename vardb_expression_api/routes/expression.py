@@ -172,7 +172,7 @@ def get_genes_for_matrix(matrix_id):
 
 @blueprint.route('/<string:matrix_id>/genes/<string:gene_id>/expression-values', methods=['GET'])
 @blueprint.response(result_schema(ExpressionValueSchema))
-def get_gene_values_for_matrix(matrix_id, gene_id):
+def get_all_expression_values_for_gene_in_matrix(matrix_id, gene_id):
     """
     Gets the list of expression values for the given gene in the given matrix.
     """
