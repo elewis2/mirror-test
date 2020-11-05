@@ -45,7 +45,7 @@ class GeneSchema(Schema):
 
 
 class ExpressionValueSchema(Schema):
-    gene_id = fields.String()
+    analysis_id = fields.String()
     expression_value = fields.Float()
 
 
