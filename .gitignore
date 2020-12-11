@@ -22,3 +22,5 @@ uwsgi.*
 *.http
 *.log
 *.cert
+
+test.py
