@@ -49,6 +49,7 @@ for matrix in body['result']:
 
 A complete list of routes available can be found in the [open api specfication](https://vardbmicro.bcgsc.ca/docs/spec).
 
+
 ## For developers
 
 ### Installing locally
