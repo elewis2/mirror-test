@@ -312,27 +312,61 @@ def map_input_genes_to_matrix_gene_versions(
     """
 
     mapped_gene_ids = f"raw_{session_id}_gene_ids"
+
+    # makes a list of every possible gene id mapping for the given matrix,
+    # then checks for matches to the input gene ids
     conn.execute(
         f"""
     CREATE temp TABLE { mapped_gene_ids } AS
-    SELECT
+        WITH mapped_genes as (
+            WITH list_source as (SELECT
+                gene_id,
+                to_gene_id,
+                self.external_gene_id AS self_external_gene_id,
+                xref.external_gene_id AS xref_external_gene_id
+            FROM
+                expression_matrices.expression_matrix_genes emg
+                JOIN gene_info.gene_model self ON (self.id = emg.gene_id)
+                JOIN gene_info.gene_cross_reference gcr ON (gcr.from_gene_id = gene_id)
+                JOIN gene_info.gene_model xref ON (xref.id = to_gene_id)
+            WHERE
+                matrix_id = '{matrix_id}')
+
+        SELECT
+            gene_id AS matrix_gene_id,
+            gene_id AS input_id
+        FROM
+            list_source
+        UNION
+        SELECT
+            gene_id,
+            to_gene_id
+        FROM
+            list_source
+        UNION
+        SELECT
+            gene_id,
+            self_external_gene_id
+        FROM
+            list_source
+        UNION
+        SELECT
+            gene_id,
+            xref_external_gene_id
+        FROM
+            list_source
+                )
+    SELECT DISTINCT
         { raw_input_table }.gene_id AS input_gene_id,
-        gene_info.gene_model.id AS mapped_gene_id,
-        gene_info.gene_model.id AS unique_mapped_gene_id_pair,
+        mapped_genes.matrix_gene_id AS mapped_gene_id,
+        mapped_genes.matrix_gene_id || ',' || mapped_genes.input_id AS unique_mapped_gene_id_pair,
         { raw_input_table }.expression_value
     FROM
         { raw_input_table }
-        JOIN gene_info.gene_model ON (
-            { raw_input_table }.gene_id = gene_info.gene_model.external_gene_id
-            OR { raw_input_table }.gene_id = gene_info.gene_model.id
-        )
-        JOIN expression_matrices.expression_matrix_genes ON (
-            gene_info.gene_model.id = expression_matrices.expression_matrix_genes.gene_id
-        )
-    WHERE
-        expression_matrices.expression_matrix_genes.matrix_id = '{matrix_id}';
+        JOIN mapped_genes ON ({raw_input_table}.gene_id = mapped_genes.input_id);
     """
     )
+
     conn.execute(
         f"""
     INSERT INTO
