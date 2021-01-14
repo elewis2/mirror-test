@@ -204,7 +204,18 @@ class TestCalculationsOnMultipleInputs:
         )
         total = datetime.datetime.now() - start
 
-        result_df = pd.DataFrame(stats.json)
+        result_df = pd.DataFrame(stats.json['result'])
+
+        # check that the external gene ids have all been mapped successfully
+        # to the gene ids used in the matrix
+        external_gene_ids_df = result_df[result_df['input_gene_id'].str.find('_hg19') == -1]
+        assert not any(pd.isnull(external_gene_ids_df['unique_mapped_gene_id_pair']).to_list())
+
+        # check that the cross referenced gene ids have all been mapped successfully to
+        # the gene ids used in the matrix
+        ensg_ids_df = result_df[result_df['input_gene_id'].str.find('ENSG') == 0]
+        assert not any(pd.isnull(ensg_ids_df['unique_mapped_gene_id_pair']).to_list())
+
         assert result_df.shape[0] == 300
         assert total.total_seconds() < 25
 
