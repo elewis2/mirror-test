@@ -176,7 +176,7 @@ class TestCalculationsOnMultipleInputs:
         ][0]
         assert round(gene_result['percentile'], 2) == SAMPLE_A_PERC
         assert round(gene_result['kiqr'], 2) == SAMPLE_A_KIQR
-        assert gene_result['unique_mapped_gene_id_pair'] == SAMPLE_A_ID
+        assert gene_result['unique_mapped_gene_id_pair'] == f'{SAMPLE_A_ID},{SAMPLE_A_INPUT_NAME}'
 
     def test_gene_stats_results_correct_for_genes_in_coverage_sample_b(
         self, pak_result_multiple_inputs
@@ -188,7 +188,7 @@ class TestCalculationsOnMultipleInputs:
         ][0]
         assert round(gene_result['percentile'], 2) == SAMPLE_B_PERC
         assert round(gene_result['kiqr'], 2) == SAMPLE_B_KIQR
-        assert gene_result['unique_mapped_gene_id_pair'] == SAMPLE_B_ID
+        assert gene_result['unique_mapped_gene_id_pair'] == f'{SAMPLE_B_ID},{SAMPLE_B_INPUT_NAME}'
 
     def test_gene_stats_results_runtime(self, client):
 
@@ -203,8 +203,9 @@ class TestCalculationsOnMultipleInputs:
             json={"data": input_data},
         )
         total = datetime.datetime.now() - start
+
         result_df = pd.DataFrame(stats.json)
-        assert result_df.shape[0] == 303
+        assert result_df.shape[0] == 300
         assert total.total_seconds() < 25
 
 
