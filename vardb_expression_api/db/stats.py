@@ -92,8 +92,8 @@ def calculate_kiqrs(
     INSERT INTO
         { kiqrs }
     SELECT
-        { filtered_input_values }.unique_mapped_gene_id_pair,
         { filtered_input_values }.mapped_gene_id,
+        { filtered_input_values }.unique_mapped_gene_id_pair,
         NULL
     FROM
         { filtered_input_values },
@@ -283,6 +283,7 @@ def get_percentile_and_kiqr(
         { output_data }.unique_mapped_gene_id_pair;
     """
     ).fetchall()
+
     return output_list
 
 
