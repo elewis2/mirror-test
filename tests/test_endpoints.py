@@ -154,7 +154,7 @@ class TestCalculationsOnMultipleInputs:
         ][0]
         assert non_mapped_gene_result['percentile'] is None
         assert non_mapped_gene_result['kiqr'] is None
-        assert non_mapped_gene_result['mapped_gene_id'] == 'no mapped gene id found'
+        assert non_mapped_gene_result['matrix_gene_id'] == 'no mapped gene id found'
 
     def test_gene_stats_gene_not_in_coverage_reported(self, pak_result_multiple_inputs):
         not_in_coverage_gene_result = [
@@ -164,7 +164,7 @@ class TestCalculationsOnMultipleInputs:
         ][0]
         assert not_in_coverage_gene_result['percentile'] is None
         assert not_in_coverage_gene_result['kiqr'] is None
-        assert not_in_coverage_gene_result['mapped_gene_id'] == 'no mapped gene id found'
+        assert not_in_coverage_gene_result['matrix_gene_id'] == 'no mapped gene id found'
 
     def test_gene_stats_results_correct_for_genes_in_coverage_sample_a(
         self, pak_result_multiple_inputs
@@ -176,7 +176,7 @@ class TestCalculationsOnMultipleInputs:
         ][0]
         assert round(gene_result['percentile'], 2) == SAMPLE_A_PERC
         assert round(gene_result['kiqr'], 2) == SAMPLE_A_KIQR
-        assert gene_result['unique_mapped_gene_id_pair'] == f'{SAMPLE_A_ID},{SAMPLE_A_INPUT_NAME}'
+        assert gene_result['matrix_gene_id'] == SAMPLE_A_ID
 
     def test_gene_stats_results_correct_for_genes_in_coverage_sample_b(
         self, pak_result_multiple_inputs
@@ -188,7 +188,7 @@ class TestCalculationsOnMultipleInputs:
         ][0]
         assert round(gene_result['percentile'], 2) == SAMPLE_B_PERC
         assert round(gene_result['kiqr'], 2) == SAMPLE_B_KIQR
-        assert gene_result['unique_mapped_gene_id_pair'] == f'{SAMPLE_B_ID},{SAMPLE_B_INPUT_NAME}'
+        assert gene_result['matrix_gene_id'] == SAMPLE_B_ID
 
     def test_gene_stats_results_runtime(self, client):
 
@@ -208,13 +208,14 @@ class TestCalculationsOnMultipleInputs:
 
         # check that the external gene ids have all been mapped successfully
         # to the gene ids used in the matrix
+
         external_gene_ids_df = result_df[result_df['input_gene_id'].str.find('_hg19') == -1]
-        assert not any(pd.isnull(external_gene_ids_df['unique_mapped_gene_id_pair']).to_list())
+        assert 'no mapped gene id found' not in external_gene_ids_df.matrix_gene_id.to_list()
 
         # check that the cross referenced gene ids have all been mapped successfully to
         # the gene ids used in the matrix
         ensg_ids_df = result_df[result_df['input_gene_id'].str.find('ENSG') == 0]
-        assert not any(pd.isnull(ensg_ids_df['unique_mapped_gene_id_pair']).to_list())
+        assert 'no mapped gene id found' not in external_gene_ids_df.matrix_gene_id.to_list()
 
         assert result_df.shape[0] == 300
         assert total.total_seconds() < 25
