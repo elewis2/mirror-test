@@ -84,7 +84,7 @@ class StatsSchema(Schema):
 
 class StatsVerboseSchema(StatsSchema):
     input_gene_id = fields.String(description='The input gene ID')
-    mapped_gene_id = fields.String(description='The ID of the gene as it appears in the matrix')
+    matrix_gene_id = fields.String(description='The ID of the gene as it appears in the matrix')
     expression_value = fields.Float(description='The input RPKM')
     percentile = fields.Float(
         description='The percentile of the input RPKM as compared to the values in the matrix'
