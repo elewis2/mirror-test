@@ -50,7 +50,8 @@ def calculate_kiqrs(
 
     # get median and calculate iqr from expression_value quartiles table
     conn.execute(
-        f"""
+        text(
+            f"""
     CREATE temp TABLE { quartiles } AS
     SELECT
         gene_id,
@@ -59,9 +60,11 @@ def calculate_kiqrs(
     FROM
         { full_name(ExpressionMatrixQuartiles) }
     WHERE
-        matrix_id = '{matrix_id}';
+        matrix_id = :matrix_id;
 
     """
+        ),
+        matrix_id=matrix_id,
     )
 
     # calculate the kiqrs
@@ -92,8 +95,8 @@ def calculate_kiqrs(
     INSERT INTO
         { kiqrs }
     SELECT
-        { filtered_input_values }.unique_mapped_gene_id_pair,
         { filtered_input_values }.mapped_gene_id,
+        { filtered_input_values }.unique_mapped_gene_id_pair,
         NULL
     FROM
         { filtered_input_values },
@@ -129,7 +132,8 @@ def calculate_percentiles(
     # and which are lower
     comparisons = f'vdbem_{session_id}_comparisons'
     conn.execute(
-        f"""
+        text(
+            f"""
     CREATE temp TABLE { comparisons } AS
     SELECT
         { filtered_input_values }.unique_mapped_gene_id_pair,
@@ -141,9 +145,11 @@ def calculate_percentiles(
         { matrix_coverage_values }
     WHERE
         { filtered_input_values }.mapped_gene_id = { matrix_coverage_values }.gene_id
-        AND { matrix_coverage_values }.matrix_id = '{matrix_id}';
+        AND { matrix_coverage_values }.matrix_id = :matrix_id;
 
     """
+        ),
+        matrix_id=matrix_id,
     )
 
     # count the equal values and the lower values
@@ -276,13 +282,18 @@ def get_percentile_and_kiqr(
     output_list = conn.execute(
         f"""
     SELECT
-        *
+        input_gene_id,
+        mapped_gene_id as matrix_gene_id,
+        expression_value as input_expression_value,
+        percentile,
+        kiqr
     FROM
         { output_data }
     ORDER BY
         { output_data }.unique_mapped_gene_id_pair;
     """
     ).fetchall()
+
     return output_list
 
 
@@ -312,27 +323,64 @@ def map_input_genes_to_matrix_gene_versions(
     """
 
     mapped_gene_ids = f"raw_{session_id}_gene_ids"
+
+    # makes a list of every possible gene id mapping for the given matrix,
+    # then checks for matches to the input gene ids
     conn.execute(
-        f"""
+        text(
+            f"""
     CREATE temp TABLE { mapped_gene_ids } AS
-    SELECT
+        WITH mapped_genes as (
+            WITH list_source as (SELECT
+                gene_id,
+                to_gene_id,
+                self.external_gene_id AS self_external_gene_id,
+                xref.external_gene_id AS xref_external_gene_id
+            FROM
+                expression_matrices.expression_matrix_genes emg
+                JOIN gene_info.gene_model self ON (self.id = emg.gene_id)
+                JOIN gene_info.gene_cross_reference gcr ON (gcr.from_gene_id = gene_id)
+                JOIN gene_info.gene_model xref ON (xref.id = to_gene_id)
+            WHERE
+                matrix_id = :matrix_id)
+
+        SELECT
+            gene_id AS matrix_gene_id,
+            gene_id AS input_id
+        FROM
+            list_source
+        UNION
+        SELECT
+            gene_id,
+            to_gene_id
+        FROM
+            list_source
+        UNION
+        SELECT
+            gene_id,
+            self_external_gene_id
+        FROM
+            list_source
+        UNION
+        SELECT
+            gene_id,
+            xref_external_gene_id
+        FROM
+            list_source
+                )
+    SELECT DISTINCT
         { raw_input_table }.gene_id AS input_gene_id,
-        gene_info.gene_model.id AS mapped_gene_id,
-        gene_info.gene_model.id AS unique_mapped_gene_id_pair,
+        mapped_genes.matrix_gene_id AS mapped_gene_id,
+        mapped_genes.matrix_gene_id || ',' || mapped_genes.input_id AS unique_mapped_gene_id_pair,
         { raw_input_table }.expression_value
     FROM
         { raw_input_table }
-        JOIN gene_info.gene_model ON (
-            { raw_input_table }.gene_id = gene_info.gene_model.external_gene_id
-            OR { raw_input_table }.gene_id = gene_info.gene_model.id
-        )
-        JOIN expression_matrices.expression_matrix_genes ON (
-            gene_info.gene_model.id = expression_matrices.expression_matrix_genes.gene_id
-        )
-    WHERE
-        expression_matrices.expression_matrix_genes.matrix_id = '{matrix_id}';
+        JOIN mapped_genes ON ({raw_input_table}.gene_id = mapped_genes.input_id);
     """
+        ),
+        matrix_id=matrix_id,
     )
+
     conn.execute(
         f"""
     INSERT INTO

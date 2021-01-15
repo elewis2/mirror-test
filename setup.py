@@ -4,7 +4,7 @@ INSTALL_REQS = [
     'flask==1.1.1',
     'vardb_schema>=0.16.0',
     'argparse-env==0.1.0',
-    'PyJWT',
+    'PyJWT>=1.7.1,<2',
     'flask-smorest==0.25.0',
     'cryptography==2.6.1',
 ]
