@@ -282,7 +282,11 @@ def get_percentile_and_kiqr(
     output_list = conn.execute(
         f"""
     SELECT
-        *
+        input_gene_id,
+        mapped_gene_id as matrix_gene_id,
+        expression_value as input_expression_value,
+        percentile,
+        kiqr
     FROM
         { output_data }
     ORDER BY
