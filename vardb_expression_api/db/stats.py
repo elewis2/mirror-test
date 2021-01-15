@@ -50,7 +50,8 @@ def calculate_kiqrs(
 
     # get median and calculate iqr from expression_value quartiles table
     conn.execute(
-        f"""
+        text(
+            f"""
     CREATE temp TABLE { quartiles } AS
     SELECT
         gene_id,
@@ -59,9 +60,11 @@ def calculate_kiqrs(
     FROM
         { full_name(ExpressionMatrixQuartiles) }
     WHERE
-        matrix_id = '{matrix_id}';
+        matrix_id = :matrix_id;
 
     """
+        ),
+        matrix_id=matrix_id,
     )
 
     # calculate the kiqrs
@@ -129,7 +132,8 @@ def calculate_percentiles(
     # and which are lower
     comparisons = f'vdbem_{session_id}_comparisons'
     conn.execute(
-        f"""
+        text(
+            f"""
     CREATE temp TABLE { comparisons } AS
     SELECT
         { filtered_input_values }.unique_mapped_gene_id_pair,
@@ -141,9 +145,11 @@ def calculate_percentiles(
         { matrix_coverage_values }
     WHERE
         { filtered_input_values }.mapped_gene_id = { matrix_coverage_values }.gene_id
-        AND { matrix_coverage_values }.matrix_id = '{matrix_id}';
+        AND { matrix_coverage_values }.matrix_id = :matrix_id;
 
     """
+        ),
+        matrix_id=matrix_id,
     )
 
     # count the equal values and the lower values
@@ -317,7 +323,8 @@ def map_input_genes_to_matrix_gene_versions(
     # makes a list of every possible gene id mapping for the given matrix,
     # then checks for matches to the input gene ids
     conn.execute(
-        f"""
+        text(
+            f"""
     CREATE temp TABLE { mapped_gene_ids } AS
         WITH mapped_genes as (
             WITH list_source as (SELECT
@@ -331,7 +338,7 @@ def map_input_genes_to_matrix_gene_versions(
                 JOIN gene_info.gene_cross_reference gcr ON (gcr.from_gene_id = gene_id)
                 JOIN gene_info.gene_model xref ON (xref.id = to_gene_id)
             WHERE
-                matrix_id = '{matrix_id}')
+                matrix_id = :matrix_id)
 
         SELECT
             gene_id AS matrix_gene_id,
@@ -366,6 +373,8 @@ def map_input_genes_to_matrix_gene_versions(
         { raw_input_table }
         JOIN mapped_genes ON ({raw_input_table}.gene_id = mapped_genes.input_id);
     """
+        ),
+        matrix_id=matrix_id,
     )
 
     conn.execute(
