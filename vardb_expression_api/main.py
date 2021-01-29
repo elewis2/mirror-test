@@ -1,0 +1,73 @@
+"""Provides main app entrypoint."""
+import configparser
+import os
+
+import pkg_resources
+from argparse_env import Action
+from flask import Flask
+from flask_smorest import Api
+from vardb_schema.tools.parsers import get_parser
+
+import config
+from vardb_expression_api.routes import expression, token
+
+APP_NAME = 'vardb_expression_api'
+
+
+class OpenApiConfig:
+    API_TITLE = APP_NAME
+    API_VERSION = pkg_resources.get_distribution(APP_NAME).version
+    OPENAPI_VERSION = '3'
+    OPENAPI_URL_PREFIX = '/docs'
+    OPENAPI_JSON_PATH = '/spec.json'
+    OPENAPI_REDOC_PATH = '/spec'
+    OPENAPI_REDOC_URL = 'https://cdn.jsdelivr.net/npm/redoc@next/bundles/redoc.standalone.js'
+
+
+app = Flask(__name__)
+app.config.from_object(OpenApiConfig)
+
+api = Api(
+    app,
+    spec_kwargs={
+        'info': {
+            'description': '''
+This microservice provides access to the RNA expression matrices. All Requests should
+start with the `/token` endpoint to retrieve the authentication token. This is passed to
+all subsequent requests using the Authorization header.
+        '''.strip()
+        }
+    },
+)
+api.register_blueprint(token.blueprint)
+api.register_blueprint(expression.blueprint)
+
+global_config_path = config.__path__._path[0]
+if app.env == 'production':
+    current_config_path = os.path.join(global_config_path, 'production.ini')
+else:
+    current_config_path = os.path.join(global_config_path, 'development.ini')
+
+current_config = configparser.ConfigParser()
+current_config.read(current_config_path)
+app.config.keycloak = current_config['keycloak']
+app.config.db = current_config['db']
+
+with open(app.config.keycloak['keyfile'], 'r') as keycloak_keyfile:
+    app.config.keycloak['key'] = keycloak_keyfile.read()
+
+
+if __name__ == '__main__':
+    flask_arg_parser = get_parser('parser for flask args')
+    flask_arg_parser.add_argument('--flask-port', help='The port for flask', default='5001')
+    flask_arg_parser.add_argument(
+        '--hostname', help='The host for flask', env=True, required=True, action=Action
+    )
+    flask_arg_parser.add_argument(
+        '--flask-env', help='The set of env vars to run flask', default='production'
+    )
+    flask_args, unknown = flask_arg_parser.parse_known_args()
+
+    app.config.from_mapping(SECRET_KEY='dev', FLASK_ENV=flask_args.flask_env, FLASK_APP=APP_NAME)
+
+    app.run(host=flask_args.hostname, port=flask_args.flask_port)

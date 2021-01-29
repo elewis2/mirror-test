@@ -1,0 +1,89 @@
+"""Provides an interface with vardb."""
+import os
+from typing import Dict, List
+
+from flask import current_app, g, jsonify
+from sqlalchemy import create_engine
+from sqlalchemy.engine.url import URL
+
+
+def jsonify_result(result_list: List) -> Dict:
+    """
+    JSON-formats query results.
+
+    Args:
+        result_list (list of rows): sql query results
+
+    Returns:
+        (json): jsonified sql query results.
+    """
+    return jsonify({'result': [dict(row) for row in result_list]})
+
+
+def set_conn():
+    """
+    Creates a connection to the database and adds it to persistent object storage.
+    """
+    username = os.environ.get('VARDB_DB_USER', current_app.config.db['username'])
+    password = os.environ['VARDB_DB_PASS']
+
+    tr_url = URL(
+        host=current_app.config.db['host'],
+        port=current_app.config.db['port'],
+        database=current_app.config.db['database'],
+        drivername=current_app.config.db['drivername'],
+        username=username,
+        password=password,
+    )
+
+    tr_engine = create_engine(tr_url)
+    g.conn = tr_engine.connect()
+
+    current_app.logger.info(
+        f"""
+        connected to database: {g.conn.engine.url.database},
+        host: {g.conn.engine.url.host},
+        port: {g.conn.engine.url.port}"""
+    )
+    return g.conn
+
+
+def get_conn():
+    """
+    Gets an existing database connection, or creates one.
+
+    Returns:
+        conn (sqlalchemy.engine.Connection): the connection to vardb
+    """
+    if 'conn' not in g or not g.conn:
+        set_conn()
+    else:
+        current_app.logger.info(f"already connected to {g.conn.engine.url.database}")
+    return g.conn
+
+
+def close_conn(conn):
+    """
+    Closes the supplied connection and removes it from the context. This forces the deletion
+    of any temp tables.
+    """
+    conn.close()
+    g.conn = None
+
+
+class Conn:
+    """
+    Wrapper for connections ensuring that the connection is closed and any exceptions are raised.
+    Intended for use when a query creates temp tables.
+    """
+
+    def __init__(self):
+        self.conn = get_conn()
+
+    def __enter__(self):
+        return self.conn
+
+    def __exit__(self, type, value, traceback):
+        close_conn(self.conn)
+        if type is not None or value is not None or traceback is not None:
+            raise Exception(type, value, traceback)
