@@ -7,6 +7,7 @@ import requests
 from flask import current_app
 from flask_smorest import Blueprint, abort
 from marshmallow import Schema, fields
+from werkzeug.exceptions import Unauthorized
 
 blueprint = Blueprint('authorization', __name__)
 
@@ -46,7 +47,7 @@ def get_token(body):
     )
 
     if response.status_code != HTTPStatus.OK:
-        abort(response.status_code, response.json())
+        raise Unauthorized()
     data = response.json()
 
     return {'token': data['access_token']}
