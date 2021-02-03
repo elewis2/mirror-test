@@ -46,8 +46,10 @@ def get_token(body):
         verify=True,
     )
 
-    if response.status_code != HTTPStatus.OK:
+    if response.status_code == HTTPStatus.UNAUTHORIZED:
         raise Unauthorized()
+    if response.status_code != HTTPStatus.OK:
+        abort(response.status_code, response.json())
     data = response.json()
 
     return {'token': data['access_token']}
