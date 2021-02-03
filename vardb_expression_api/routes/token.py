@@ -47,7 +47,7 @@ def get_token(body):
     )
 
     if response.status_code == HTTPStatus.UNAUTHORIZED:
-        raise Unauthorized()
+        raise Unauthorized(description='Invalid username or password')
     if response.status_code != HTTPStatus.OK:
         abort(response.status_code, response.json())
     data = response.json()

@@ -10,13 +10,12 @@ def format_error_response(HTTPError, exc):
     """
     Returns a json structure containing an error message for the input http_error.
     """
-    http_error = HTTPError
-    msg = exc.args[0] if exc.args else ""
+    http_error = HTTPError(description=str(exc))
     response = http_error
-    errors = [{'name': response, 'description': str(msg)}]
+    errors = [{'name': response, 'description': str(exc)}]
     response.json_body = {'status': 'error', 'errors': errors}
     return response
 
 @blueprint.app_errorhandler(Unauthorized)
 def unauthorized_error(error):
-    return format_error_response(Unauthorized(description='Invalid username or password'), error)
+    return format_error_response(Unauthorized, error)
