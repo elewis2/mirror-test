@@ -219,7 +219,7 @@ class TestCalculationsOnMultipleInputs:
 
         # check that the cross referenced gene ids have all been mapped successfully to
         # the gene ids used in the matrix
-        ensg_ids_df = result_df[result_df['input_gene_id'].str.find('ENSG') == 0]
+        # ensg_ids_df = result_df[result_df['input_gene_id'].str.find('ENSG') == 0]
         assert 'no mapped gene id found' not in external_gene_ids_df.matrix_gene_id.to_list()
 
         assert result_df.shape[0] == 300
