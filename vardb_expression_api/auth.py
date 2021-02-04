@@ -1,8 +1,6 @@
 """
 Handles authentication.
 """
-from http import HTTPStatus
-
 import jwt as pyjwt
 from flask import current_app
 from flask_smorest import abort

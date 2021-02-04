@@ -6,6 +6,7 @@ from werkzeug.exceptions import Unauthorized
 
 blueprint = Blueprint('error_handler', __name__)
 
+
 def format_error_response(HTTPError, exc):
     """
     Returns a json structure containing an error message for the input http_error.
@@ -15,6 +16,7 @@ def format_error_response(HTTPError, exc):
     errors = [{'name': response, 'description': str(exc)}]
     response.json_body = {'status': 'error', 'errors': errors}
     return response
+
 
 @blueprint.app_errorhandler(Unauthorized)
 def unauthorized_error(error):
