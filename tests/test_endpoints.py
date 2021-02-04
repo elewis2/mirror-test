@@ -292,6 +292,7 @@ class TestFindGeneId:
         assert result.status_code == HTTPStatus.OK
         assert duration < MAX_QUERY_DURATION
 
+
 class TestToken:
     def test_bad_token(self, client):
         client.environ_base['HTTP_AUTHORIZATION'] = BAD_TOKEN
