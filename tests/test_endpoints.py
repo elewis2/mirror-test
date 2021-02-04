@@ -30,6 +30,11 @@ SAMPLE_B_KIQR = -0.33
 GENE_ID_NOT_EXPECTED_IN_COVERAGE = 'ENSG00000256069'
 FAKE_GENE_ID = 'fake_gene_id'
 
+INVALID_USERNAME = 'not_a_username'
+INVALID_PASSWORD = 'not_a_password'
+
+BAD_TOKEN = 'BAD_TOKEN'
+
 TEST_JSON_INPUT = {
     'data': [
         {"gene_id": SAMPLE_A_INPUT_NAME, "expression_value": SAMPLE_A_INPUT_RPKM},
@@ -286,3 +291,14 @@ class TestFindGeneId:
         duration = stop - start
         assert result.status_code == HTTPStatus.OK
         assert duration < MAX_QUERY_DURATION
+
+class TestToken:
+    def test_bad_token(self, client):
+        client.environ_base['HTTP_AUTHORIZATION'] = BAD_TOKEN
+        result = client.get(f'/matrices/{TEST_MATRIX_ID}/libraries')
+        assert result.status_code == HTTPStatus.UNAUTHORIZED
+
+    def test_invalid_credentials(self, client):
+        data = {'username': INVALID_USERNAME, 'password': INVALID_PASSWORD}
+        result = client.post('token', json=data)
+        assert result.status_code == HTTPStatus.UNAUTHORIZED
