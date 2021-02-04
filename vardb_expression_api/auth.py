@@ -1,10 +1,11 @@
 """
 Handles authentication.
 """
+from http import HTTPStatus
+
 import jwt as pyjwt
 from flask import current_app
 from flask_smorest import abort
-from werkzeug.exceptions import Unauthorized
 
 
 def validate_token(request):
@@ -22,4 +23,4 @@ def validate_token(request):
         )
         return content
     except Exception as e:
-        abort(Unauthorized(description=f'Token validation failed: {e}'))
+        abort(HTTPStatus.UNAUTHORIZED, exc=f'token validation failed: {e}')

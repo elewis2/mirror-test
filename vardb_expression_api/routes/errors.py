@@ -3,21 +3,24 @@ Handles Errors.
 """
 from flask_smorest import Blueprint
 from werkzeug.exceptions import Unauthorized
-
+import json
 blueprint = Blueprint('error_handler', __name__)
 
 
-def format_error_response(HTTPError, exc):
+def format_error_response(error):
     """
     Returns a json structure containing an error message for the input http_error.
     """
-    http_error = HTTPError(description=str(exc))
-    response = http_error
-    errors = [{'name': response, 'description': str(exc)}]
-    response.json_body = {'status': 'error', 'errors': errors}
+    response = error.get_response()
+    response.data = json.dumps({
+        "code": error.code,
+        "name": error.name,
+        "description": error.exc,
+    })
+    response.content_type = "application/json"
     return response
 
 
 @blueprint.app_errorhandler(Unauthorized)
 def unauthorized_error(error):
-    return format_error_response(Unauthorized, error)
+    return format_error_response(error)
