@@ -24,4 +24,4 @@ def validate_token(request):
         )
         return content
     except Exception as e:
-        raise Unauthorized(description='token validation failed: {}'.format(e))
+        abort(Unauthorized(description=f'Token validation failed: {e}'))
