@@ -47,7 +47,6 @@ TEST_JSON_INPUT = {
 
 # GENE_ID_NOT_EXPECTED_IN_COVERAGE is a real gene_id that is expected to be found in
 # vardb_schema's gene_models table but is not expected in the gene list for
-# 'test_coadread_tumour_v9'(ENSG00000256069 | A2MP1|3)
 
 
 @pytest.fixture()
@@ -219,7 +218,7 @@ class TestCalculationsOnMultipleInputs:
 
         # check that the cross referenced gene ids have all been mapped successfully to
         # the gene ids used in the matrix
-        # ensg_ids_df = result_df[result_df['input_gene_id'].str.find('ENSG') == 0]
+
         assert 'no mapped gene id found' not in external_gene_ids_df.matrix_gene_id.to_list()
 
         assert result_df.shape[0] == 300
