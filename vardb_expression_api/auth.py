@@ -23,4 +23,4 @@ def validate_token(request):
         )
         return content
     except Exception as e:
-        abort(HTTPStatus.UNAUTHORIZED, f'token validation failed: {e}')
+        abort(HTTPStatus.UNAUTHORIZED, exc=f'token validation failed: {e}')
