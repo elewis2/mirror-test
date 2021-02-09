@@ -17,7 +17,7 @@ DEVELOPMENT_REQS = ['black', 'flake8']
 
 setup(
     name='vardb_expression_api',
-    version='1.0.0',
+    version='1.0.1',
     maintainer='vardb',
     maintainer_email='vardb@bcgsc.ca',
     description='expression microservice',
