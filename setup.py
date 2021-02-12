@@ -1,12 +1,14 @@
 from setuptools import find_packages, setup
 
 INSTALL_REQS = [
-    'flask==1.1.1',
-    'vardb_schema>=2.0.0',
+    'flask>=1.1.2,<2',
+    'vardb_schema>=2.0.2',
     'argparse-env==0.1.0',
-    'PyJWT>=1.7.1,<2',
-    'flask-smorest==0.25.0',
-    'cryptography==2.6.1',
+    'PyJWT>=2.0.1,<3',
+    'flask-smorest>=0.25.0,<1',
+    'cryptography>=3.3.1,<4',
+    'pandas>=1.2.2,<3',
+    'SQLAlchemy>=1.3.23,<2',
 ]
 
 TEST_REQS = ['pytest', 'pytest-cov', 'openpyxl']
@@ -29,4 +31,5 @@ setup(
     },
     tests_require=TEST_REQS,
     packages=find_packages(),
+    python_requires='>=3.7.1',
 )

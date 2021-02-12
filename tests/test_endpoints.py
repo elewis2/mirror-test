@@ -55,7 +55,9 @@ def client():
     vdbe_api.app.config['TESTING'] = True
     with vdbe_api.app.test_client() as client:
         data = {'username': os.environ['API_USER'], 'password': os.environ['API_PASS']}
-        client.environ_base['HTTP_AUTHORIZATION'] = client.post('token', json=data).json['token']
+        result = client.post('token', json=data)
+        assert result.status_code == HTTPStatus.OK
+        client.environ_base['HTTP_AUTHORIZATION'] = result.json['token']
         yield client
 
 
@@ -65,7 +67,9 @@ def session_client():
     vdbe_api.app.config['TESTING'] = True
     with vdbe_api.app.test_client() as client:
         data = {'username': os.environ['API_USER'], 'password': os.environ['API_PASS']}
-        client.environ_base['HTTP_AUTHORIZATION'] = client.post('token', json=data).json['token']
+        result = client.post('token', json=data)
+        assert result.status_code == HTTPStatus.OK
+        client.environ_base['HTTP_AUTHORIZATION'] = result.json['token']
         yield client
 
 
@@ -73,17 +77,21 @@ def session_client():
 def pak_result_multiple_inputs(session_client):
     """Takes a relatively long time to run this query, and there are many tests on it,
     so run once, do multiple tests on output."""
-    return session_client.post(f'/matrices/{TEST_MATRIX_ID}/stats', json=TEST_JSON_INPUT)
+    result = session_client.post(f'/matrices/{TEST_MATRIX_ID}/stats', json=TEST_JSON_INPUT)
+    assert result.status_code == HTTPStatus.OK
+    return result
 
 
 @pytest.fixture(scope='session')
 def pak_result_single_input(session_client):
     """Takes a relatively long time to run this query, and there are many tests on it,
     so run once, do multiple tests on output."""
-    return session_client.post(
+    result = session_client.post(
         f'/matrices/{TEST_MATRIX_ID}/genes/{SAMPLE_A_ID}/stats',
         json={"expression_value": SAMPLE_A_INPUT_RPKM},
     )
+    assert result.status_code == HTTPStatus.OK
+    return result
 
 
 class TestLibraries:
@@ -96,14 +104,18 @@ class TestLibraries:
         assert result.status_code == HTTPStatus.NOT_FOUND
 
     def test_library_check_keys(self, client):
-        library_json = client.get(f'/matrices/{TEST_MATRIX_ID}/libraries').get_json()
+        result = client.get(f'/matrices/{TEST_MATRIX_ID}/libraries')
+        assert result.status_code == HTTPStatus.OK
+        library_json = result.get_json()
         row = library_json['result'][0]
         assert len(row) == 2
         assert 'id' in row
         assert 'library_name' in row
 
     def test_library_result_count(self, client):
-        library_json = client.get(f'/matrices/{TEST_MATRIX_ID}/libraries').get_json()
+        result = client.get(f'/matrices/{TEST_MATRIX_ID}/libraries')
+        assert result.status_code == HTTPStatus.OK
+        library_json = result.get_json()
         assert len(library_json['result']) == 386
 
     def test_library_check_runtime(self, client):
@@ -206,6 +218,7 @@ class TestCalculationsOnMultipleInputs:
             f'/matrices/{TEST_MATRIX_ID}/stats',
             json={"data": input_data},
         )
+        assert stats.status_code == HTTPStatus.OK
         total = datetime.datetime.now() - start
 
         result_df = pd.DataFrame(stats.json['result'])
@@ -238,6 +251,7 @@ class TestCalculationsOnSingleInput:
             f'/matrices/{TEST_MATRIX_ID}/genes/{SAMPLE_A_ID}/stats',
             json={"expression_value": SAMPLE_A_INPUT_RPKM},
         )
+        assert result.status_code == HTTPStatus.OK
         assert len(result.get_json()['result']) == 1
 
     def test_single_input_gene_stats_sample_a_percentile_ok(self, client):
@@ -246,6 +260,7 @@ class TestCalculationsOnSingleInput:
             json={"expression_value": SAMPLE_A_INPUT_RPKM},
         )
         print(result)
+        assert result.status_code == HTTPStatus.OK
         assert round(result.get_json()['result'][0]['percentile'], 2) == SAMPLE_A_PERC
 
     def test_single_input_gene_stats_sample_a_kiqr_ok(self, client):
@@ -253,6 +268,7 @@ class TestCalculationsOnSingleInput:
             f'/matrices/{TEST_MATRIX_ID}/genes/{SAMPLE_A_ID}/stats',
             json={"expression_value": SAMPLE_A_INPUT_RPKM},
         )
+        assert result.status_code == HTTPStatus.OK
         assert round(result.get_json()['result'][0]['kiqr'], 2) == SAMPLE_A_KIQR
 
     def test_single_input_gene_stats_sample_b_percentile_ok(self, client):
@@ -260,6 +276,7 @@ class TestCalculationsOnSingleInput:
             f'/matrices/{TEST_MATRIX_ID}/genes/{SAMPLE_B_ID}/stats',
             json={"expression_value": SAMPLE_B_INPUT_RPKM},
         )
+        assert result.status_code == HTTPStatus.OK
         assert round(result.get_json()['result'][0]['percentile'], 2) == SAMPLE_B_PERC
 
     def test_single_input_gene_stats_sample_b_kiqr_ok(self, client):
@@ -267,20 +284,24 @@ class TestCalculationsOnSingleInput:
             f'/matrices/{TEST_MATRIX_ID}/genes/{SAMPLE_B_ID}/stats',
             json={"expression_value": SAMPLE_B_INPUT_RPKM},
         )
+        assert result.status_code == HTTPStatus.OK
         assert round(result.get_json()['result'][0]['kiqr'], 2) == SAMPLE_B_KIQR
 
 
 class TestFindGeneId:
     def test_no_match_runs_ok(self, client):
         result = client.get(f"/matrices/{TEST_MATRIX_ID}/gene-mapping/{FAKE_GENE_ID}")
+        assert result.status_code == HTTPStatus.OK
         assert result.get_json()['result'] == []
 
     def test_matching_external_gene_id(self, client):
         result = client.get(f"/matrices/{TEST_MATRIX_ID}/gene-mapping/{SAMPLE_A_INPUT_NAME}")
+        assert result.status_code == HTTPStatus.OK
         assert result.get_json()['result'] == [{'gene_id': SAMPLE_A_ID}]
 
     def test_matching_cross_referenced_gene_id(self, client):
         result = client.get(f"/matrices/{TEST_MATRIX_ID}/gene-mapping/{SAMPLE_A_ENS_ID}")
+        assert result.status_code == HTTPStatus.OK
         assert result.get_json()['result'] == [{'gene_id': SAMPLE_A_ID}]
 
     def test_find_gene_id_runtime(self, client):
@@ -302,3 +323,16 @@ class TestToken:
         data = {'username': INVALID_USERNAME, 'password': INVALID_PASSWORD}
         result = client.post('token', json=data)
         assert result.status_code == HTTPStatus.UNAUTHORIZED
+
+    def test_token_successful(self, client):
+        data = {'username': os.environ['API_USER'], 'password': os.environ['API_PASS']}
+        token_result = client.post('token', json=data)
+        assert token_result.status_code == HTTPStatus.OK
+        client.environ_base['HTTP_AUTHORIZATION'] = token_result.json['token']
+        result = client.get(f'/matrices/{TEST_MATRIX_ID}/libraries')
+        assert result.status_code == HTTPStatus.OK
+
+    def test_valid_credentials(self, client):
+        data = {'username': os.environ['API_USER'], 'password': os.environ['API_PASS']}
+        result = client.post('token', json=data)
+        assert result.status_code == HTTPStatus.OK
