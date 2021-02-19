@@ -3,7 +3,7 @@ Handles authentication.
 """
 from http import HTTPStatus
 
-import jwt as pyjwt
+import jwt
 from flask import current_app
 from flask_smorest import abort
 
@@ -14,10 +14,9 @@ def validate_token(request):
     user data."""
     try:
         # decode the token
-        content = pyjwt.decode(
-            request.headers.get('Authorization'),
-            current_app.config.keycloak['key'],
-            'utf-8',
+        content = jwt.decode(
+            jwt=request.headers.get('Authorization'),
+            key=current_app.config.keycloak['key'],
             algorithms=['RS256'],
             audience=current_app.config.keycloak['aud'],
         )
