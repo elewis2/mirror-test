@@ -27,6 +27,8 @@ from vardb_schema.tables.expression_matrix_tables import (
     ExpressionMatrixGenes,
     ExpressionMatrixLibraries,
     ExpressionMatrixCoverageValues,
+    ExpressionMatrixGeneFunctions,
+    ExpressionMatrixQuartiles,
 )
 from vardb_schema.tables.metadata import Library
 from vardb_schema.tools.load_tools import full_name
@@ -42,6 +44,19 @@ class MatrixSchema(Schema):
 
 class GeneSchema(Schema):
     gene_id = fields.String()
+
+
+class GeneFunctionsSchema(Schema):
+    gene_id = fields.String()
+    avg = fields.Float()
+    stddev = fields.Float()
+
+
+class GeneQuartilesSchema(Schema):
+    gene_id = fields.String()
+    q1 = fields.Float()
+    q2 = fields.Float()
+    q3 = fields.Float()
 
 
 class ExpressionValueSchema(Schema):
@@ -164,6 +179,53 @@ def get_genes_for_matrix(matrix_id):
     if matrix_id_found:
         stmt = text(
             f"select gene_id from {full_name(ExpressionMatrixGenes)} where matrix_id = :m_id;"
+        )
+        genes_for_matrix = conn.execute(stmt, m_id=matrix_id).fetchall()
+        return db.jsonify_result(genes_for_matrix)
+    else:
+        abort(HTTPStatus.NOT_FOUND, 'matrix id not found')
+
+
+@blueprint.route('/<string:matrix_id>/gene-functions', methods=['GET'])
+@blueprint.response(result_schema(GeneFunctionsSchema))
+def get_gene_averages_for_matrix(matrix_id):
+    """
+    Gets the list of genes in the matrix with the specified id
+    """
+    conn = db.get_conn()
+    matrix_id_found = verify_matrix_id(conn, matrix_id)
+    if matrix_id_found:
+        stmt = text(
+            f"""
+            select gene_id,
+            expression_value_avg as avg,
+            expression_value_stddev as stddev
+            from {full_name(ExpressionMatrixGeneFunctions)}
+            where matrix_id = :m_id;"""
+        )
+        genes_for_matrix = conn.execute(stmt, m_id=matrix_id).fetchall()
+        return db.jsonify_result(genes_for_matrix)
+    else:
+        abort(HTTPStatus.NOT_FOUND, 'matrix id not found')
+
+
+@blueprint.route('/<string:matrix_id>/gene-quartiles', methods=['GET'])
+@blueprint.response(result_schema(GeneQuartilesSchema))
+def get_quartiles_for_matrix(matrix_id):
+    """
+    Gets the list of genes in the matrix with the specified id
+    """
+    conn = db.get_conn()
+    matrix_id_found = verify_matrix_id(conn, matrix_id)
+    if matrix_id_found:
+        stmt = text(
+            f"""
+            select gene_id,
+            expression_value_q1 as q1,
+            expression_value_q2 as q2,
+            expression_value_q3 as q3
+            from {full_name(ExpressionMatrixQuartiles)}
+            where matrix_id = :m_id;"""
         )
         genes_for_matrix = conn.execute(stmt, m_id=matrix_id).fetchall()
         return db.jsonify_result(genes_for_matrix)

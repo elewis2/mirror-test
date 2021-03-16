@@ -5,7 +5,7 @@ INSTALL_REQS = [
     'vardb_schema>=2.0.2',
     'argparse-env==0.1.0',
     'PyJWT>=2.0.1,<3',
-    'flask-smorest>=0.25.0,<1',
+    'flask-smorest>=0.25.0,<0.29.0',  # VDB-1200
     'cryptography>=3.3.1,<4',
     'pandas>=1.2.2,<3',
     'SQLAlchemy>=1.3.23,<2',
