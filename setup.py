@@ -8,7 +8,7 @@ INSTALL_REQS = [
     'flask-smorest>=0.25.0,<0.29.0',  # VDB-1200
     'cryptography>=3.3.1,<4',
     'pandas>=1.2.2,<3',
-    'SQLAlchemy>=1.3.23,<2',
+    'SQLAlchemy>=1.3.23,<1.4',
 ]
 
 TEST_REQS = ['pytest', 'pytest-cov', 'openpyxl']
