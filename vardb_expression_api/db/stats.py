@@ -338,9 +338,9 @@ def map_input_genes_to_matrix_gene_versions(
                 xref.external_gene_id AS xref_external_gene_id
             FROM
                 expression_matrices.expression_matrix_genes emg
-                JOIN gene_info.gene_model self ON (self.id = emg.gene_id)
-                JOIN gene_info.gene_cross_reference gcr ON (gcr.from_gene_id = gene_id)
-                JOIN gene_info.gene_model xref ON (xref.id = to_gene_id)
+                LEFT JOIN gene_info.gene_model self ON (self.id = emg.gene_id)
+                LEFT JOIN gene_info.gene_cross_reference gcr ON (gcr.from_gene_id = gene_id)
+                LEFT JOIN gene_info.gene_model xref ON (xref.id = to_gene_id)
             WHERE
                 matrix_id = :matrix_id)
 
@@ -349,24 +349,29 @@ def map_input_genes_to_matrix_gene_versions(
             gene_id AS input_id
         FROM
             list_source
+        WHERE
+            gene_id is not null
         UNION
         SELECT
             gene_id,
             to_gene_id
         FROM
             list_source
+        WHERE gene_id is not null and to_gene_id is not null
         UNION
         SELECT
             gene_id,
             self_external_gene_id
         FROM
             list_source
+        WHERE gene_id is not null and self_external_gene_id is not null
         UNION
         SELECT
             gene_id,
             xref_external_gene_id
         FROM
             list_source
+        WHERE gene_id is not null and xref_external_gene_id is not null
                 )
     SELECT DISTINCT
         { raw_input_table }.gene_id AS input_gene_id,
@@ -399,6 +404,7 @@ def map_input_genes_to_matrix_gene_versions(
         );
     """
     )
+
     return mapped_gene_ids
 
 
