@@ -24,6 +24,20 @@ from vardb_schema.tools.load_tools import full_name
 
 EXPRESSION_PIPELINES = ['gtex_rsem', 'MapsliceRSEM', 'rsem_genes', 'rna.genome_coverage']
 
+PIPELINE_EXPVALS = {
+    'gtex_rsem': ['tpm'],
+    'rsem_genes': ['tpm', 'fpkm'],
+    'rna.genome_coverage': ['tpm', 'rpkm'],
+    'MapsliceRSEM': ['tpm', 'rpkm'],
+}
+
+PIPELINE_TABLENAMES = {
+    'rna.genome_coverage': 'gscrna_coverage_analysis',
+    'MapsliceRSEM': 'tcga_expression',
+    'rsem_genes': 'rsem_genes',
+    'gtex_rsem': 'gtex_rsem',
+}
+
 
 class ExpressionValueSchema(Schema):
     gene_id = fields.String()
@@ -90,12 +104,23 @@ blueprint = Blueprint('expression-data', __name__, url_prefix='/expression-data'
 
 
 def get_permitted_projects(conn, token):
+    """
+    Gets the user's roles from the token and compares them with the {keycloak_role: project_id}
+    mapping in the db.
+
+    Returns a list of project_ids for projects the user may access data from.
+    """
     user_roles = token['realm_access']['roles']
     all_roles = conn.execute(
         f"""
-        select keycloak_role, array_agg(project_id) as project_ids
-        from metadata.keycloak_role
-        group by keycloak_role;
+    SELECT
+        keycloak_role,
+        array_agg(project_id) AS project_ids
+    FROM
+        metadata.keycloak_role
+    GROUP BY
+        keycloak_role;
+
     """
     ).fetchall()
     roles_dict = {
@@ -109,7 +134,8 @@ def get_permitted_projects(conn, token):
 
 
 @blueprint.route('/analysis/<string:analysis_id>/expval/<string:expression_value>', methods=['GET'])
-def get_data_from_one_analysis(analysis_id, expression_value):  # analysis_id, expression_value):
+@blueprint.response(result_schema(ExpressionValueSchema))
+def get_data_from_one_analysis(analysis_id, expression_value):
     """
     Get all expression values (ie all rpkms, or all tpms) in a single analysis.
 
@@ -125,8 +151,15 @@ def get_data_from_one_analysis(analysis_id, expression_value):  # analysis_id, e
         analysis = conn.execute(
             text(
                 """
-            select distinct pipeline, project_id from metadata.basic_analysis
-            where id = :analysis_id and project_id in :permitted_projects;
+        SELECT
+            DISTINCT pipeline,
+            project_id
+        FROM
+            metadata.basic_analysis
+        WHERE
+            id = :analysis_id
+            AND project_id IN :permitted_projects;
+
         """
             ),
             analysis_id=analysis_id,
@@ -139,47 +172,39 @@ def get_data_from_one_analysis(analysis_id, expression_value):  # analysis_id, e
                 description='analysis_id not found with a permitted project id, or more than one record found',
             )
 
-        expval_type_dict = {
-            'gtex_rsem': ['tpm'],
-            'rsem_genes': ['tpm', 'fpkm'],
-            'rna.genome_coverage': ['tpm', 'rpkm'],
-            'MapsliceRSEM': ['tpm', 'rpkm'],
-        }
-
         pipeline = analysis[0]['pipeline']
 
-        if pipeline not in expval_type_dict.keys():
+        if pipeline not in PIPELINE_EXPVALS.keys():
             abort(404, description=f'unknown pipeline. may not be expression: {pipeline}')
 
-        if expression_value not in expval_type_dict[pipeline]:
+        possible_expvals = PIPELINE_EXPVALS[pipeline]
+        if expression_value not in possible_expvals:
             abort(
                 404,
-                description=f"""expression value type not available for pipeline: {pipeline}, {expression_value}.
-        try {','.join(expval_type_dict[pipeline])}""",
+                description=f"""expression value type not available for pipeline {pipeline}.
+        use one of {','.join(possible_expvals)}""",
             )
 
-        if pipeline == 'rna.genome_coverage':
-            tablename = 'gscrna_coverage_analysis'
-        elif pipeline == 'MapsliceRSEM':
-            tablename = 'tcga_expression'
-        else:
-            tablename = pipeline
+        tablename = PIPELINE_TABLENAMES[pipeline]
 
         results = conn.execute(
             text(
                 f"""
-            select
-            external_gene_id as gene_id,
-            external_gene_id_version as gene_version,
+        SELECT
+            external_gene_id AS gene_id,
+            external_gene_id_version AS gene_version,
             hgnc_symbol,
             gigm.assembly_id,
-            {expression_value}
-            from metadata.basic_analysis mba
-            join data.{tablename} dt on (dt.analysis_id = mba.id)
-            join gene_info.gene_model gigm on (
-                dt.gene_id = gigm.id and mba.external_source_id = gigm.external_source_id
-                )
-            where mba.id = :analysis_id;
+            { expression_value }
+        FROM
+            metadata.basic_analysis mba
+            JOIN data.{ tablename } dt ON (dt.analysis_id = mba.id)
+            JOIN gene_info.gene_model gigm ON (
+                dt.gene_id = gigm.id
+                AND mba.external_source_id = gigm.external_source_id
+            )
+        WHERE
+            mba.id = :analysis_id;
         """
             ),
             analysis_id=analysis_id,
@@ -189,16 +214,21 @@ def get_data_from_one_analysis(analysis_id, expression_value):  # analysis_id, e
 
 
 @blueprint.route('/projects', methods=['GET'])
+@blueprint.response(result_schema(ProjectListSchema))
 def get_project_list():
     token = validate_token(request)
     with db.Conn() as conn:
         project_list = conn.execute(
             text(
                 f"""
-            select distinct project_id, name as project_name
-            from metadata.basic_analysis
-            join metadata.project on (project_id = project.id)
-            where pipeline in :pipelines;
+        SELECT
+            DISTINCT project_id,
+            name AS project_name
+        FROM
+            metadata.basic_analysis
+            JOIN metadata.project ON (project_id = project.id)
+        WHERE
+            pipeline IN :pipelines;
         """
             ),
             pipelines=tuple(EXPRESSION_PIPELINES),
@@ -208,7 +238,7 @@ def get_project_list():
 
 
 @blueprint.route('/metadata/<string:project_id>/', methods=['GET'])
-def get_project_expression_metadata(project_id):  # analysis_id, expression_value):
+def get_project_expression_metadata(project_id):
     """
     Get a list of all libraries with expression analyses for one project.
 
@@ -225,28 +255,27 @@ def get_project_expression_metadata(project_id):  # analysis_id, expression_valu
         project_metadata = conn.execute(
             text(
                 """
-            select distinct
-
-            proj.name as project_name,
+        SELECT
+            DISTINCT proj.name AS project_name,
             mba.project_id,
             mp.participant_project_identifier,
             mp.gender,
             mb.sample_name,
             ml.library_name,
-            mba.id as analysis_id,
+            mba.id AS analysis_id,
             anatomic_site,
             sequencing_protocol,
             library_construction_protocol,
             library_strategy,
             tumour_content,
-            seq_tumour_content as sequenced_tumour_content,
-            mb.cancer as is_cancer,
-            mba.external_source_id as gene_model,
-            mba.assembly_id as assembly,
-            mba.auxiliary_analysis as strandedness,
+            seq_tumour_content AS sequenced_tumour_content,
+            mb.cancer AS is_cancer,
+            mba.external_source_id AS gene_model,
+            mba.assembly_id AS assembly,
+            mba.auxiliary_analysis AS strandedness,
             aligner,
-            mba.analysis_object_id as bioapps_analysis_id,
-            mba.analysis_object_type as bioapps_analysis_object_type,
+            mba.analysis_object_id AS bioapps_analysis_id,
+            mba.analysis_object_type AS bioapps_analysis_object_type,
             pipeline,
             biopsy_type,
             biopsy_notes,
@@ -257,22 +286,24 @@ def get_project_expression_metadata(project_id):  # analysis_id, expression_valu
             disease_comparator_2,
             disease_comparator_3,
             oncotree_tumour_type,
-            cc.normal_comparatory_biopsy_site as normal_comparator_biopsy_site,
-            cc.normal_comparatory_primary_site as normal_comparator_primary_site,
+            cc.normal_comparatory_biopsy_site AS normal_comparator_biopsy_site,
+            cc.normal_comparatory_primary_site AS normal_comparator_primary_site,
             gtex_comparator_biopsy_site,
             gtex_comparator_primary_site,
             tumour_type_match_for_knowledgebase,
             tumour_type_for_report,
             three_letter_code
-        from metadata.basic_analysis mba
-        join metadata.library ml on (mba.library_id = ml.id)
-        join metadata.biopsy mb on (ml.biopsy_id = mb.id)
-        join metadata.patient mp on (mb.patient_id = mp.id)
-        join metadata.project proj on (mba.project_id = proj.id)
-        left join clinical.comparator cc on (ml.biopsy_id = cc.biopsy_id)
+        FROM
+            metadata.basic_analysis mba
+            JOIN metadata.library ml ON (mba.library_id = ml.id)
+            JOIN metadata.biopsy mb ON (ml.biopsy_id = mb.id)
+            JOIN metadata.patient mp ON (mb.patient_id = mp.id)
+            JOIN metadata.project proj ON (mba.project_id = proj.id)
+            LEFT JOIN clinical.comparator cc ON (ml.biopsy_id = cc.biopsy_id)
+        WHERE
+            mba.project_id = :project_id
+            AND mba.pipeline IN :pipelines;
 
-            where mba.project_id = :project_id
-            and mba.pipeline in :pipelines;
         """
             ),
             project_id=project_id,
