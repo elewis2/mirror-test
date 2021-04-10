@@ -9,7 +9,7 @@ from flask_smorest import Api
 from vardb_schema.tools.parsers import get_parser
 
 import config
-from vardb_expression_api.routes import expression, token, errors
+from vardb_expression_api.routes import matrices, expression_data, token, errors
 
 APP_NAME = 'vardb_expression_api'
 
@@ -40,7 +40,8 @@ all subsequent requests using the Authorization header.
     },
 )
 api.register_blueprint(token.blueprint)
-api.register_blueprint(expression.blueprint)
+api.register_blueprint(matrices.blueprint)
+api.register_blueprint(expression_data.blueprint)
 api.register_blueprint(errors.blueprint)
 
 global_config_path = config.__path__._path[0]
