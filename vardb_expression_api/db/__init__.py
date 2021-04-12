@@ -67,7 +67,8 @@ def close_conn(conn):
     Closes the supplied connection and removes it from the context. This forces the deletion
     of any temp tables.
     """
-    conn.close()
+    g.conn.close()
+    g.conn.engine.dispose()
     g.conn = None
 
 
@@ -84,6 +85,6 @@ class Conn:
         return self.conn
 
     def __exit__(self, type, value, traceback):
-        close_conn(self.conn)
+        close_conn()
         if type is not None or value is not None or traceback is not None:
             raise Exception(type, value, traceback)
