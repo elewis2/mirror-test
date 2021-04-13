@@ -62,7 +62,7 @@ def get_conn():
     return g.conn
 
 
-def close_conn(conn):
+def close_conn():
     """
     Closes the supplied connection and removes it from the context. This forces the deletion
     of any temp tables.
