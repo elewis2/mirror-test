@@ -59,6 +59,7 @@ class ProjectSchema(Schema):
     sex = fields.String()
     sample_name = fields.String()
     library_name = fields.String()
+    analysis_date = fields.String()
     analysis_id = fields.String()
     anatomic_site = fields.String()
     sequencing_protocol = fields.String()
@@ -262,6 +263,7 @@ def get_project_expression_metadata(project_id):
             mp.gender,
             mb.sample_name,
             ml.library_name,
+            mba.analysis_date,
             mba.id AS analysis_id,
             anatomic_site,
             sequencing_protocol,
