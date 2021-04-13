@@ -68,6 +68,10 @@ def close_conn():
     of any temp tables.
     """
     g.conn.close()
+
+    # see VDB-1216; conn.close() does not appear to kill the connection,
+    # but conn.engine.dispose() does. this can be confirmed by checking
+    # connection counts in pg_stat_database where datname = 'vardb2'
     g.conn.engine.dispose()
     g.conn = None
 
