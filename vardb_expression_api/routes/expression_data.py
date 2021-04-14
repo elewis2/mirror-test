@@ -39,7 +39,7 @@ PIPELINE_TABLENAMES = {
 }
 
 
-class ExpressionValueSchema(Schema):
+class AnalysisDataSchema(Schema):
     gene_id = fields.String()
     gene_version = fields.Int()
     hgnc_symbol = fields.String()
@@ -135,7 +135,7 @@ def get_permitted_projects(conn, token):
 
 
 @blueprint.route('/analysis/<string:analysis_id>/expval/<string:expression_value>', methods=['GET'])
-@blueprint.response(result_schema(ExpressionValueSchema))
+@blueprint.response(result_schema(AnalysisDataSchema))
 def get_data_from_one_analysis(analysis_id, expression_value):
     """
     Get all expression values (ie all rpkms, or all tpms) in a single analysis.
