@@ -62,12 +62,17 @@ def get_conn():
     return g.conn
 
 
-def close_conn(conn):
+def close_conn():
     """
     Closes the supplied connection and removes it from the context. This forces the deletion
     of any temp tables.
     """
-    conn.close()
+    g.conn.close()
+
+    # see VDB-1216; conn.close() does not appear to kill the connection,
+    # but conn.engine.dispose() does. this can be confirmed by checking
+    # connection counts in pg_stat_database where datname = 'vardb2'
+    g.conn.engine.dispose()
     g.conn = None
 
 
@@ -84,6 +89,6 @@ class Conn:
         return self.conn
 
     def __exit__(self, type, value, traceback):
-        close_conn(self.conn)
+        close_conn()
         if type is not None or value is not None or traceback is not None:
             raise Exception(type, value, traceback)
