@@ -217,6 +217,8 @@ def get_data_from_one_analysis(analysis_id, expression_value):
 @blueprint.route('/projects', methods=['GET'])
 @blueprint.response(result_schema(ProjectListSchema))
 def get_project_list():
+    """
+    Get a list of names and ids of all projects that have expression data."""
     token = validate_token(request)
     with db.Conn() as conn:
         project_list = conn.execute(
@@ -238,7 +240,7 @@ def get_project_list():
         return db.jsonify_result(project_list)
 
 
-@blueprint.route('/metadata/<string:project_id>/', methods=['GET'])
+@blueprint.route('/projects/<string:project_id>', methods=['GET'])
 def get_project_expression_metadata(project_id):
     """
     Get a list of all libraries with expression analyses for one project.
