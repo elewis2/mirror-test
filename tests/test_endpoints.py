@@ -51,7 +51,7 @@ TEST_JSON_INPUT = {
 
 @pytest.fixture()
 def client():
-    """ Provides access to the app """
+    """Provides access to the app"""
     vdbe_api.app.config['TESTING'] = True
     with vdbe_api.app.test_client() as client:
         data = {'username': os.environ['API_USER'], 'password': os.environ['API_PASS']}
@@ -63,7 +63,7 @@ def client():
 
 @pytest.fixture(scope='session')
 def session_client():
-    """ Use for queries that take longer to run - run once, do multiple tests """
+    """Use for queries that take longer to run - run once, do multiple tests"""
     vdbe_api.app.config['TESTING'] = True
     with vdbe_api.app.test_client() as client:
         data = {'username': os.environ['API_USER'], 'password': os.environ['API_PASS']}
