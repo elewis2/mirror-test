@@ -2,7 +2,7 @@
 Handles Errors.
 """
 from flask_smorest import Blueprint
-from werkzeug.exceptions import Unauthorized
+from werkzeug.exceptions import Unauthorized, Forbidden, NotFound
 import json
 
 blueprint = Blueprint('error_handler', __name__)
@@ -26,4 +26,14 @@ def format_error_response(error):
 
 @blueprint.app_errorhandler(Unauthorized)
 def unauthorized_error(error):
+    return format_error_response(error)
+
+
+@blueprint.app_errorhandler(Forbidden)
+def forbidden_error(error):
+    return format_error_response(error)
+
+
+@blueprint.app_errorhandler(NotFound)
+def notfound_error(error):
     return format_error_response(error)
