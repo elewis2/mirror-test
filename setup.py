@@ -15,7 +15,7 @@ TEST_REQS = ['pytest', 'pytest-cov', 'openpyxl']
 
 DEPLOYMENT_REQS = ['twine', 'm2r', 'uwsgi']
 
-DEVELOPMENT_REQS = ['black', 'flake8']
+DEVELOPMENT_REQS = ['flake8>=3.9.1', 'black>=21.4b0']
 
 setup(
     name='vardb_expression_api',

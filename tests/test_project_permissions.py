@@ -1,12 +1,9 @@
-import datetime
 import os
 from http import HTTPStatus
 import configparser
-import pandas as pd
 import pytest
 import vardb_expression_api.main as vdbe_api
 from vardb_expression_api import db
-import tests
 import jwt
 from vardb_expression_api.routes.expression_data import get_permitted_projects
 
@@ -33,7 +30,7 @@ def keycloak_dev_app():
 class TestProjectPermissions:
     def test_get_permitted_projects_gets_none(self, keycloak_dev_app):
         with keycloak_dev_app.test_client() as client:
-            """ Provides access to the app """
+            """Provides access to the app"""
             data = {
                 "username": "vardb2_testuser_vardb_only",
                 "password": "test",
@@ -55,7 +52,7 @@ class TestProjectPermissions:
 
     def test_get_permitted_projects_gets_pog_only(self, keycloak_dev_app):
         with keycloak_dev_app.test_client() as client:
-            """ Provides access to the app """
+            """Provides access to the app"""
             data = {
                 "username": "vardb2_testuser_pog_only",
                 "password": "test",
@@ -77,7 +74,7 @@ class TestProjectPermissions:
 
     def test_get_permitted_projects_gets_all_gtex(self, keycloak_dev_app):
         with keycloak_dev_app.test_client() as client:
-            """ Provides access to the app """
+            """Provides access to the app"""
             data = {
                 "username": "vardb2_testuser_gtex_only",
                 "password": "test",
