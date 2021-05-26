@@ -44,6 +44,7 @@ class ProjectListSchema(Schema):
 class ProjectSchema(Schema):
     project_name = fields.String()
     project_id = fields.String()
+    permission = fields.String()
     participant_project_identifier = fields.String()
     sex = fields.String()
     sample_name = fields.String()
@@ -101,6 +102,7 @@ def get_permitted_projects(conn, token):
     Returns a list of project_ids for projects the user may access data from.
     """
     user_roles = token['realm_access']['roles']
+    user_roles.append('unrestricted')
     all_roles = conn.execute(
         """
     SELECT
@@ -253,6 +255,7 @@ def get_project_expression_metadata(project_id):
     SELECT
         DISTINCT proj.name AS project_name,
         mba.project_id,
+        mp.permission,
         mp.participant_project_identifier,
         mp.gender,
         mb.sample_name,
@@ -299,7 +302,6 @@ def get_project_expression_metadata(project_id):
     WHERE
         mba.project_id = :project_id
         AND mba.pipeline IN :pipelines;
-
     """
         ),
         project_id=project_id,
