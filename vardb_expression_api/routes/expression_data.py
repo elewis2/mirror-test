@@ -11,13 +11,20 @@ from vardb_expression_api import db
 from vardb_expression_api.auth import validate_token
 
 
-EXPRESSION_PIPELINES = ['gtex_rsem', 'MapsliceRSEM', 'rsem_genes', 'rna.genome_coverage']
+EXPRESSION_PIPELINES = [
+    'UCSC TOIL RNA-seq recompute (log2(TPM+0.001))',
+    'gtex_rsem',
+    'MapsliceRSEM',
+    'rsem_genes',
+    'rna.genome_coverage',
+]
 
 PIPELINE_EXPVALS = {
     'gtex_rsem': ['tpm'],
     'rsem_genes': ['tpm', 'fpkm'],
     'rna.genome_coverage': ['tpm', 'rpkm'],
     'MapsliceRSEM': ['tpm', 'rpkm'],
+    'UCSC TOIL RNA-seq recompute (log2(TPM+0.001))': ['tpm'],
 }
 
 PIPELINE_TABLENAMES = {
@@ -25,15 +32,18 @@ PIPELINE_TABLENAMES = {
     'MapsliceRSEM': 'tcga_expression',
     'rsem_genes': 'rsem_genes',
     'gtex_rsem': 'gtex_rsem',
+    'UCSC TOIL RNA-seq recompute (log2(TPM+0.001))': 'external_rsem',
 }
 
 
 class AnalysisDataSchema(Schema):
+
     gene_id = fields.String()
     gene_version = fields.Int()
     hgnc_symbol = fields.String()
     assembly_id = fields.String()
     expression_value = fields.Float()
+    permission = fields.String()
 
 
 class ProjectListSchema(Schema):
@@ -52,6 +62,8 @@ class ProjectSchema(Schema):
     analysis_date = fields.String()
     analysis_id = fields.String()
     anatomic_site = fields.String()
+    pathology_alias = fields.String()
+    cancer_subtype = fields.String()
     sequencing_protocol = fields.String()
     library_construction_protocol = fields.String()
     library_strategy = fields.String()
@@ -145,12 +157,16 @@ def get_data_from_one_analysis(analysis_id, expression_value):
             """
     SELECT
         DISTINCT pipeline,
-        project_id
+        mba.project_id,
+        permission
     FROM
-        metadata.basic_analysis
+        metadata.basic_analysis mba
+        join metadata.metadata_join mmj on (mba.id = basic_analysis_id)
+        join metadata.patient mp on (mmj.patient_id = mp.id)
+
     WHERE
-        id = :analysis_id
-        AND project_id IN :permitted_projects;
+        mba.id = :analysis_id
+        AND mba.project_id IN :permitted_projects;
 
     """
         ),
@@ -187,7 +203,8 @@ def get_data_from_one_analysis(analysis_id, expression_value):
         external_gene_id_version AS gene_version,
         hgnc_symbol,
         gigm.assembly_id,
-        { expression_value }
+        { expression_value },
+        :permission as permission
     FROM
         metadata.basic_analysis mba
         JOIN data.{ tablename } dt ON (dt.analysis_id = mba.id)
@@ -200,6 +217,7 @@ def get_data_from_one_analysis(analysis_id, expression_value):
     """
         ),
         analysis_id=analysis_id,
+        permission=analysis[0]['permission'],
     ).fetchall()
 
     return db.jsonify_result(results)
@@ -263,6 +281,8 @@ def get_project_expression_metadata(project_id):
         mba.analysis_date,
         mba.id AS analysis_id,
         anatomic_site,
+        pathology_alias,
+        cancer_subtype,
         sequencing_protocol,
         library_construction_protocol,
         library_strategy,
