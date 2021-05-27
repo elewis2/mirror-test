@@ -48,7 +48,16 @@ class TestProjectPermissions:
 
             with db.Conn() as conn:
                 permitted_projects = get_permitted_projects(conn=conn, token=content)
-                assert not permitted_projects
+                public_projects = conn.execute(
+                    f"""
+                    select project_id, keycloak_role from metadata.keycloak_role
+                    where keycloak_role = 'unrestricted';
+                """
+                ).fetchall()
+                public_projects = [x[0] for x in public_projects]
+                public_projects.sort()
+                permitted_projects.sort()
+                assert permitted_projects == public_projects
 
     def test_get_permitted_projects_gets_pog_only(self, keycloak_dev_app):
         with keycloak_dev_app.test_client() as client:
@@ -70,27 +79,14 @@ class TestProjectPermissions:
 
             with db.Conn() as conn:
                 permitted_projects = get_permitted_projects(conn=conn, token=content)
-                assert permitted_projects == ['pog']
-
-    def test_get_permitted_projects_gets_all_gtex(self, keycloak_dev_app):
-        with keycloak_dev_app.test_client() as client:
-            """Provides access to the app"""
-            data = {
-                "username": "vardb2_testuser_gtex_only",
-                "password": "test",
-            }
-
-            result = client.post('token', json=data)
-            assert result.status_code == HTTPStatus.OK
-
-            content = jwt.decode(
-                jwt=result.json['token'],
-                key=keycloak_dev_app.config.keycloak['key'],
-                algorithms=['RS256'],
-                audience=keycloak_dev_app.config.keycloak['aud'],
-            )
-
-            with db.Conn() as conn:
-                permitted_projects = get_permitted_projects(conn=conn, token=content)
+                public_and_pog_projects = conn.execute(
+                    f"""
+                    select project_id, keycloak_role from metadata.keycloak_role
+                    where keycloak_role in ('pog_posix','unrestricted');
+                """
+                ).fetchall()
+                public_and_pog_projects = [x[0] for x in public_and_pog_projects]
+                public_and_pog_projects.sort()
                 permitted_projects.sort()
-                assert permitted_projects == ['gtex', 'gtex_v8']
+
+                assert permitted_projects == public_and_pog_projects
