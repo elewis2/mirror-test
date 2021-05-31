@@ -123,3 +123,56 @@ def check_matrix_access(token: Dict, matrix_id: str) -> None:
         If you think you should be able to view this data, check that your keycloak roles are up to date.
         Projects included are {matrix_project_ids}""",
     )
+
+
+def get_permitted_projects(conn, token):
+    """
+    Gets the user's roles from the token and compares them with the {keycloak_role: project_id}
+    mapping in the db.
+
+    Returns a list of project_ids for projects the user may access data from.
+    """
+    user_roles = token['realm_access']['roles']
+    user_roles.append('unrestricted')
+    all_roles = conn.execute(
+        """
+    SELECT
+        keycloak_role,
+        array_agg(project_id) AS project_ids
+    FROM
+        metadata.keycloak_role
+    GROUP BY
+        keycloak_role;
+
+    """
+    ).fetchall()
+    roles_dict = {
+        item['keycloak_role']: item['project_ids']
+        for item in all_roles
+        if item['keycloak_role'] in user_roles
+    }
+    permitted_projects = []
+    _ = [permitted_projects.extend(item) for item in roles_dict.values()]
+    return permitted_projects
+
+
+def get_usage_notices(conn, matrix_id):
+
+    usage_notices = conn.execute(
+        text(
+            """
+        select distinct usage_notice
+        from (
+            select unnest(project_ids) as project_id
+            from expression_matrices.expression_matrices
+            where matrix_id = :matrix_id
+        ) em
+        join metadata.keycloak_role
+        using (project_id)
+        where usage_notice is not null;
+    """
+        ),
+        matrix_id=matrix_id,
+    ).fetchall()
+    usage_notices = [item[0] for item in usage_notices]
+    return usage_notices
