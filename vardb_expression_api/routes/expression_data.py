@@ -9,7 +9,7 @@ from marshmallow import Schema, fields
 from sqlalchemy import text
 from vardb_expression_api import db
 from vardb_expression_api.auth import validate_token
-
+from vardb_expression_api.db.expression import get_permitted_projects, get_usage_notices
 
 EXPRESSION_PIPELINES = [
     'UCSC TOIL RNA-seq recompute (log2(TPM+0.001))',
@@ -43,18 +43,19 @@ class AnalysisDataSchema(Schema):
     hgnc_symbol = fields.String()
     assembly_id = fields.String()
     expression_value = fields.Float()
-    permission = fields.String()
+    usage_notices = fields.String()
 
 
 class ProjectListSchema(Schema):
     project_name = fields.String()
     project_id = fields.String()
+    usage_notices = fields.String()
 
 
 class ProjectSchema(Schema):
     project_name = fields.String()
     project_id = fields.String()
-    permission = fields.String()
+    usage_notices = fields.String()
     participant_project_identifier = fields.String()
     sex = fields.String()
     sample_name = fields.String()
@@ -106,37 +107,6 @@ def result_schema(schema, many=True):
 blueprint = Blueprint('expression-data', __name__, url_prefix='/expression-data')
 
 
-def get_permitted_projects(conn, token):
-    """
-    Gets the user's roles from the token and compares them with the {keycloak_role: project_id}
-    mapping in the db.
-
-    Returns a list of project_ids for projects the user may access data from.
-    """
-    user_roles = token['realm_access']['roles']
-    user_roles.append('unrestricted')
-    all_roles = conn.execute(
-        """
-    SELECT
-        keycloak_role,
-        array_agg(project_id) AS project_ids
-    FROM
-        metadata.keycloak_role
-    GROUP BY
-        keycloak_role;
-
-    """
-    ).fetchall()
-    roles_dict = {
-        item['keycloak_role']: item['project_ids']
-        for item in all_roles
-        if item['keycloak_role'] in user_roles
-    }
-    permitted_projects = []
-    _ = [permitted_projects.extend(item) for item in roles_dict.values()]
-    return permitted_projects
-
-
 @blueprint.route('/analysis/<string:analysis_id>/expval/<string:expression_value>', methods=['GET'])
 @blueprint.response(result_schema(AnalysisDataSchema))
 def get_data_from_one_analysis(analysis_id, expression_value):
@@ -157,12 +127,9 @@ def get_data_from_one_analysis(analysis_id, expression_value):
             """
     SELECT
         DISTINCT pipeline,
-        mba.project_id,
-        permission
+        mba.project_id
     FROM
         metadata.basic_analysis mba
-        join metadata.metadata_join mmj on (mba.id = basic_analysis_id)
-        join metadata.patient mp on (mmj.patient_id = mp.id)
 
     WHERE
         mba.id = :analysis_id
@@ -204,7 +171,7 @@ def get_data_from_one_analysis(analysis_id, expression_value):
         hgnc_symbol,
         gigm.assembly_id,
         { expression_value },
-        :permission as permission
+        usage_notice
     FROM
         metadata.basic_analysis mba
         JOIN data.{ tablename } dt ON (dt.analysis_id = mba.id)
@@ -212,12 +179,12 @@ def get_data_from_one_analysis(analysis_id, expression_value):
             dt.gene_id = gigm.id
             AND mba.external_source_id = gigm.external_source_id
         )
+        JOIN metadata.keycloak_role using (project_id)
     WHERE
         mba.id = :analysis_id;
     """
         ),
         analysis_id=analysis_id,
-        permission=analysis[0]['permission'],
     ).fetchall()
 
     return db.jsonify_result(results)
@@ -236,9 +203,11 @@ def get_project_list():
     SELECT
         DISTINCT project_id,
         name AS project_name
+        usage_notice
     FROM
         metadata.basic_analysis
         JOIN metadata.project ON (project_id = project.id)
+        JOIN metadata.keycloak_role using (project_id)
     WHERE
         pipeline IN :pipelines;
     """
@@ -273,7 +242,7 @@ def get_project_expression_metadata(project_id):
     SELECT
         DISTINCT proj.name AS project_name,
         mba.project_id,
-        mp.permission,
+        mkr.usage_notice,
         mp.participant_project_identifier,
         mp.gender,
         mb.sample_name,
@@ -318,6 +287,7 @@ def get_project_expression_metadata(project_id):
         JOIN metadata.biopsy mb ON (ml.biopsy_id = mb.id)
         JOIN metadata.patient mp ON (mb.patient_id = mp.id)
         JOIN metadata.project proj ON (mba.project_id = proj.id)
+        JOIN metadata.keycloak_role mkr ON (mba.project_id = mkr.project_id)
         LEFT JOIN clinical.comparator cc ON (ml.biopsy_id = cc.biopsy_id)
     WHERE
         mba.project_id = :project_id
