@@ -43,6 +43,7 @@ class AnalysisDataSchema(Schema):
     hgnc_symbol = fields.String()
     assembly_id = fields.String()
     expression_value = fields.Float()
+    expression_unit = fields.String()
     usage_notices = fields.String()
 
 
@@ -162,30 +163,63 @@ def get_data_from_one_analysis(analysis_id, expression_value):
 
     tablename = PIPELINE_TABLENAMES[pipeline]
 
-    results = conn.execute(
-        text(
-            f"""
-    SELECT
-        external_gene_id AS gene_id,
-        external_gene_id_version AS gene_version,
-        hgnc_symbol,
-        gigm.assembly_id,
-        { expression_value },
-        usage_notice
-    FROM
-        metadata.basic_analysis mba
-        JOIN data.{ tablename } dt ON (dt.analysis_id = mba.id)
-        JOIN gene_info.gene_model gigm ON (
-            dt.gene_id = gigm.id
-            AND mba.external_source_id = gigm.external_source_id
-        )
-        JOIN metadata.keycloak_role using (project_id)
-    WHERE
-        mba.id = :analysis_id;
-    """
-        ),
-        analysis_id=analysis_id,
-    ).fetchall()
+    if tablename == 'external_rsem':
+
+        results = conn.execute(
+            text(
+                f"""
+        SELECT
+            external_gene_id AS gene_id,
+            external_gene_id_version AS gene_version,
+            hgnc_symbol,
+            gigm.assembly_id,
+            expression_value,
+            expression_unit,
+            usage_notice
+        FROM
+            metadata.basic_analysis mba
+            JOIN data.{ tablename } dt ON (dt.analysis_id = mba.id)
+            JOIN gene_info.gene_model gigm ON (
+                dt.gene_id = gigm.id
+                AND mba.external_source_id = gigm.external_source_id
+            )
+            JOIN metadata.keycloak_role using (project_id)
+        WHERE
+            mba.id = :analysis_id
+            and expression_unit ilike '%%{expression_value}%%';
+
+        """
+            ),
+            analysis_id=analysis_id,
+        ).fetchall()
+
+    else:
+        results = conn.execute(
+            text(
+                f"""
+        SELECT
+            external_gene_id AS gene_id,
+            external_gene_id_version AS gene_version,
+            hgnc_symbol,
+            gigm.assembly_id,
+            { expression_value },
+            '{ expression_value }',
+            usage_notice
+        FROM
+            metadata.basic_analysis mba
+            JOIN data.{ tablename } dt ON (dt.analysis_id = mba.id)
+            JOIN gene_info.gene_model gigm ON (
+                dt.gene_id = gigm.id
+                AND mba.external_source_id = gigm.external_source_id
+            )
+            JOIN metadata.keycloak_role using (project_id)
+        WHERE
+            mba.id = :analysis_id;
+
+        """
+            ),
+            analysis_id=analysis_id,
+        ).fetchall()
 
     return db.jsonify_result(results)
 
