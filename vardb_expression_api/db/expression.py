@@ -165,7 +165,7 @@ def get_usage_notices(conn, matrix_id):
         from (
             select unnest(project_ids) as project_id
             from expression_matrices.expression_matrices
-            where matrix_id = :matrix_id
+            where id = :matrix_id
         ) em
         join metadata.keycloak_role
         using (project_id)

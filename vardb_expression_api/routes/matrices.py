@@ -15,6 +15,7 @@ from vardb_expression_api.db.expression import (
     check_matrix_access,
     put_gene_ids_and_expression_values_into_db,
     verify_matrix_id,
+    get_usage_notices,
 )
 from vardb_expression_api.db.stats import (
     calculate_kiqr_for_single_gene,
@@ -40,6 +41,10 @@ class MatrixSchema(Schema):
     name = fields.String(example='tcga_brca_h2_t_brca_ms_matrices')
     version = fields.Int(example=9)
     deleted = fields.Bool()
+    assembly_id = fields.String()
+    external_source_id = fields.String()
+    projects = fields.List(fields.String)
+    usage_notices = fields.List(fields.String)
 
 
 class GeneSchema(Schema):
@@ -52,6 +57,11 @@ class GeneFunctionsSchema(Schema):
     stddev = fields.Float()
 
 
+class GeneFunctionsListSchema(Schema):
+    usage_notices = fields.List(fields.String)
+    records = fields.List(fields.Nested(GeneFunctionsSchema()))
+
+
 class GeneQuartilesSchema(Schema):
     gene_id = fields.String()
     q1 = fields.Float()
@@ -59,9 +69,19 @@ class GeneQuartilesSchema(Schema):
     q3 = fields.Float()
 
 
+class GeneQuartilesListSchema(Schema):
+    usage_notices = fields.List(fields.String)
+    records = fields.List(fields.Nested(GeneQuartilesSchema()))
+
+
 class ExpressionValueSchema(Schema):
     analysis_id = fields.String()
     expression_value = fields.Float()
+
+
+class ExpressionValuesListSchema(Schema):
+    usage_notices = fields.List(fields.String)
+    records = fields.List(fields.Nested(ExpressionValueSchema()))
 
 
 class LibrarySchema(Schema):
@@ -97,6 +117,11 @@ class StatsSchema(Schema):
     )
 
 
+class StatsListSchema(Schema):
+    usage_notices = fields.List(fields.String)
+    records = fields.List(fields.Nested(StatsSchema()))
+
+
 class StatsVerboseSchema(StatsSchema):
     input_gene_id = fields.String(description='The input gene ID')
     matrix_gene_id = fields.String(description='The ID of the gene as it appears in the matrix')
@@ -107,6 +132,11 @@ class StatsVerboseSchema(StatsSchema):
     kiqr = fields.Float(
         description='The kth interquartile range of the input RPKM as compared to the distribution in the matrix'
     )
+
+
+class StatsVerboseListSchema(Schema):
+    usage_notices = fields.List(fields.String)
+    records = fields.List(fields.Nested(StatsVerboseSchema()))
 
 
 def result_schema(schema, many=True):
@@ -131,7 +161,12 @@ def get_matrices():
     Gets the list of matrices currently in the db.
     """
     conn = db.get_conn()
-    matrix_names = conn.execute(f'select * from {full_name(ExpressionMatrices)};').fetchall()
+    matrix_names = conn.execute(
+        f"""
+        select  from {full_name(ExpressionMatrices)};
+
+        """
+    ).fetchall()
     return db.jsonify_result(matrix_names)
 
 
@@ -187,7 +222,7 @@ def get_genes_for_matrix(matrix_id):
 
 
 @blueprint.route('/<string:matrix_id>/gene-functions', methods=['GET'])
-@blueprint.response(result_schema(GeneFunctionsSchema))
+@blueprint.response(result_schema(GeneFunctionsListSchema, many=False))
 def get_gene_averages_for_matrix(matrix_id):
     """
     Gets the list of genes in the matrix with the specified id
@@ -195,6 +230,7 @@ def get_gene_averages_for_matrix(matrix_id):
     conn = db.get_conn()
     matrix_id_found = verify_matrix_id(conn, matrix_id)
     if matrix_id_found:
+        usage_notices = [dict(row) for row in get_usage_notices(conn, matrix_id)]
         stmt = text(
             f"""
             select gene_id,
@@ -203,14 +239,15 @@ def get_gene_averages_for_matrix(matrix_id):
             from {full_name(ExpressionMatrixGeneFunctions)}
             where matrix_id = :m_id;"""
         )
-        genes_for_matrix = conn.execute(stmt, m_id=matrix_id).fetchall()
-        return db.jsonify_result(genes_for_matrix)
+        records = conn.execute(stmt, m_id=matrix_id).fetchall()
+        records = [dict(row) for row in records]
+        return db.jsonify({"result": {"usage_notices": usage_notices, "records": records}})
     else:
         abort(HTTPStatus.NOT_FOUND, 'matrix id not found')
 
 
 @blueprint.route('/<string:matrix_id>/gene-quartiles', methods=['GET'])
-@blueprint.response(result_schema(GeneQuartilesSchema))
+@blueprint.response(result_schema(GeneQuartilesListSchema, many=False))
 def get_quartiles_for_matrix(matrix_id):
     """
     Gets the list of genes in the matrix with the specified id
@@ -218,6 +255,9 @@ def get_quartiles_for_matrix(matrix_id):
     conn = db.get_conn()
     matrix_id_found = verify_matrix_id(conn, matrix_id)
     if matrix_id_found:
+        usage_notices = get_usage_notices(conn, matrix_id)
+        usage_notices = [dict(row) for row in get_usage_notices(conn, matrix_id)]
+
         stmt = text(
             f"""
             select gene_id,
@@ -227,14 +267,16 @@ def get_quartiles_for_matrix(matrix_id):
             from {full_name(ExpressionMatrixQuartiles)}
             where matrix_id = :m_id;"""
         )
-        genes_for_matrix = conn.execute(stmt, m_id=matrix_id).fetchall()
-        return db.jsonify_result(genes_for_matrix)
+        records = conn.execute(stmt, m_id=matrix_id).fetchall()
+        records = [dict(row) for row in records]
+
+        return db.jsonify({"result": {"usage_notices": usage_notices, "records": records}})
     else:
         abort(HTTPStatus.NOT_FOUND, 'matrix id not found')
 
 
 @blueprint.route('/<string:matrix_id>/genes/<string:gene_id>/expression-values', methods=['GET'])
-@blueprint.response(result_schema(ExpressionValueSchema))
+@blueprint.response(result_schema(ExpressionValueSchema, many=False))
 def get_all_expression_values_for_gene_in_matrix(matrix_id, gene_id):
     """
     Gets the list of expression values for the given gene in the given matrix.
@@ -242,6 +284,7 @@ def get_all_expression_values_for_gene_in_matrix(matrix_id, gene_id):
     conn = db.get_conn()
     matrix_id_found = verify_matrix_id(conn, matrix_id)
     if matrix_id_found:
+        usage_notices = [dict(row) for row in get_usage_notices(conn, matrix_id)]
         stmt = text(
             f"select gene_id from {full_name(ExpressionMatrixGenes)} where matrix_id = :m_id;"
         )
@@ -254,8 +297,10 @@ def get_all_expression_values_for_gene_in_matrix(matrix_id, gene_id):
             and gene_id = :g_id;
             """
             )
-            expression_values_for_gene = conn.execute(stmt, m_id=matrix_id, g_id=gene_id).fetchall()
-            return db.jsonify_result(expression_values_for_gene)
+            records = conn.execute(stmt, m_id=matrix_id, g_id=gene_id).fetchall()
+            records = [dict(row) for row in records]
+
+            return db.jsonify({"result": {"usage_notices": usage_notices, "records": records}})
         else:
             abort(HTTPStatus.NOT_FOUND, 'gene id not found in matrix')
     else:
@@ -264,7 +309,7 @@ def get_all_expression_values_for_gene_in_matrix(matrix_id, gene_id):
 
 @blueprint.route('/<string:matrix_id>/stats', methods=['POST'])
 @blueprint.arguments(InputRpkmGeneListSchema)
-@blueprint.response(result_schema(StatsVerboseSchema))
+@blueprint.response(result_schema(StatsVerboseSchema, many=False))
 def gene_stats_multiple(body, matrix_id):
     """
     Batch calculate the stats against the current matrix
@@ -275,10 +320,11 @@ def gene_stats_multiple(body, matrix_id):
     df = pd.DataFrame(body['data'])
 
     with db.Conn() as conn:
+
         matrix_id_found = verify_matrix_id(conn, matrix_id)
         if not matrix_id_found:
             abort(HTTPStatus.NOT_FOUND, 'matrix id not found')
-
+        usage_notices = [dict(row) for row in get_usage_notices(conn, matrix_id)]
         check_matrix_access(token, matrix_id)
         raw_input_tablename = f'raw_input_{matrix_id}'
         session = get_session_id()
@@ -289,13 +335,14 @@ def gene_stats_multiple(body, matrix_id):
         output = get_percentile_and_kiqr(
             conn, session, matrix_id, raw_input_tablename, mapped_gene_ids
         )
+        records = [dict(row) for row in output]
 
-        return db.jsonify_result(output)
+        return db.jsonify({"result": {"usage_notices": usage_notices, "records": records}})
 
 
 @blueprint.route('/<string:matrix_id>/genes/<string:gene_id>/stats', methods=['POST'])
 @blueprint.arguments(InputRpkmSchema)
-@blueprint.response(result_schema(StatsSchema))
+@blueprint.response(result_schema(StatsSchema, many=False))
 def gene_stats_single(body, matrix_id, gene_id):
     """
     Calculate the stats for a given gene against the current matrix
@@ -306,15 +353,19 @@ def gene_stats_single(body, matrix_id, gene_id):
 
     with db.Conn() as conn:
         matrix_id_found = verify_matrix_id(conn, matrix_id)
+
         if not matrix_id_found:
             abort(HTTPStatus.NOT_FOUND, 'matrix id not found')
 
         check_matrix_access(token, matrix_id)
+
+        usage_notices = [dict(row) for row in get_usage_notices(conn, matrix_id)]
         percentile = calculate_percentile_for_single_gene(
             conn, matrix_id, gene_id, body['expression_value']
         )
         kiqr = calculate_kiqr_for_single_gene(conn, matrix_id, gene_id, body['expression_value'])
-        return db.jsonify_result([{"percentile": percentile, "kiqr": kiqr}])
+        records = [{"percentile": percentile, "kiqr": kiqr}]
+        return db.jsonify({"result": {"usage_notices": usage_notices, "records": records}})
 
 
 @blueprint.route('/<string:matrix_id>/gene-mapping/<string:gene_id>', methods=['GET'])
@@ -335,7 +386,8 @@ def find_gene_id(matrix_id, gene_id):
 
     with db.Conn() as conn:
         verify_matrix_id(conn, matrix_id)
-        check_matrix_access(token, matrix_id)
+        usage_notices = get_usage_notices(conn, matrix_id)
+
         match_in_same_genome_reference = conn.execute(
             text(
                 """

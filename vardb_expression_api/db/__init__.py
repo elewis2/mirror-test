@@ -20,6 +20,11 @@ def jsonify_result(result_list: List) -> Dict:
     return jsonify({'result': [dict(row) for row in result_list]})
 
 
+def jsonify_result_dict(result_dict: Dict) -> Dict:
+    return jsonify({'result': [dict(row) for row in result_list]})
+
+
+
 def set_conn():
     """
     Creates a connection to the database and adds it to persistent object storage.
