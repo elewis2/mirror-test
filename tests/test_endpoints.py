@@ -107,7 +107,7 @@ class TestLibraries:
         result = client.get(f'/matrices/{TEST_MATRIX_ID}/libraries')
         assert result.status_code == HTTPStatus.OK
         library_json = result.get_json()
-        row = library_json['result'][0]
+        row = library_json['result']['records'][0]
         assert len(row) == 2
         assert 'id' in row
         assert 'library_name' in row
@@ -116,7 +116,7 @@ class TestLibraries:
         result = client.get(f'/matrices/{TEST_MATRIX_ID}/libraries')
         assert result.status_code == HTTPStatus.OK
         library_json = result.get_json()
-        assert len(library_json['result']) == 386
+        assert len(library_json['result']['records']) == 386
 
     def test_library_check_runtime(self, client):
         start = timeit.default_timer()
@@ -138,13 +138,13 @@ class TestGenes:
 
     def test_gene_result_check_keys(self, client):
         gene_json = client.get(f'/matrices/{TEST_MATRIX_ID}/genes').get_json()
-        row = gene_json['result'][0]
+        row = gene_json['result']['records'][0]
         assert len(row) == 1
         assert 'gene_id' in row
 
     def test_gene_result_count(self, client):
         gene_json = client.get(f'/matrices/{TEST_MATRIX_ID}/genes').get_json()
-        assert len(gene_json['result']) == 19470
+        assert len(gene_json['result']['records']) == 19470
 
     def test_gene_check_runtime(self, client):
         start = timeit.default_timer()
