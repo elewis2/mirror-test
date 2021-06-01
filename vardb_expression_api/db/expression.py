@@ -89,37 +89,85 @@ def verify_matrix_id(conn: sqlalchemy.engine.Connection, matrix_id: str) -> bool
 
 
 def check_matrix_access(token: Dict, matrix_id: str) -> None:
+
     realm_access_roles = token['realm_access']['roles']
     if 'vardb' in realm_access_roles:
         return
     conn = db.get_conn()
+    permitted_projects = get_permitted_projects(conn, token)
     matrix_project_ids = conn.execute(
         text(
-            """
-        SELECT
-            DISTINCT project_id
-        FROM
-            expression_matrices.expression_matrix_libraries
-            JOIN metadata.library ON (
-                expression_matrices.expression_matrix_libraries.library_id = metadata.library.id)
-        WHERE
-            matrix_id = :matrix_id
-            """
+            f"""
+        select unnest(project_ids) as project_id
+        from expression_matrices.expression_matrices
+        where id = :matrix_id;
+    """
         ),
         matrix_id=matrix_id,
     ).fetchall()
     if not matrix_project_ids:
         abort(404, description="no data found for this matrix id")
     matrix_project_ids = [item[0] for item in matrix_project_ids]
-    if 'gtex_dart' in realm_access_roles and matrix_project_ids == ['gtex']:
-        return
-    if 'tcga_dart' in realm_access_roles and matrix_project_ids == ['tcga']:
-        return
-    if 'pog_posix' in realm_access_roles and matrix_project_ids == ['pog']:
-        return
-    abort(
-        403,
-        description=f"""You don't have authorization to view data for this project.
-        If you think you should be able to view this data, check that your keycloak roles are up to date.
-        Projects included are {matrix_project_ids}""",
-    )
+    for project_id in matrix_project_ids:
+        if project_id not in permitted_projects:
+            abort(
+                403,
+                description=f"""You don't have authorization to view data for this project.
+    If you think you should be able to view this data,
+    check that your keycloak roles are up to date.
+    Projects included in this matrix are:
+    {matrix_project_ids}""",
+            )
+
+
+def get_permitted_projects(conn, token):
+    """
+    Gets the user's roles from the token and compares them with the {keycloak_role: project_id}
+    mapping in the db.
+
+    Returns a list of project_ids for projects the user may access data from.
+    """
+    user_roles = token['realm_access']['roles']
+    user_roles.append('unrestricted')
+    all_roles = conn.execute(
+        """
+    SELECT
+        keycloak_role,
+        array_agg(project_id) AS project_ids
+    FROM
+        metadata.keycloak_role
+    GROUP BY
+        keycloak_role;
+
+    """
+    ).fetchall()
+    roles_dict = {
+        item['keycloak_role']: item['project_ids']
+        for item in all_roles
+        if item['keycloak_role'] in user_roles
+    }
+    permitted_projects = []
+    _ = [permitted_projects.extend(item) for item in roles_dict.values()]
+    return permitted_projects
+
+
+def get_usage_notices(conn, matrix_id):
+
+    usage_notices = conn.execute(
+        text(
+            """
+        select distinct usage_notice
+        from (
+            select unnest(project_ids) as project_id
+            from expression_matrices.expression_matrices
+            where id = :matrix_id
+        ) em
+        join metadata.keycloak_role
+        using (project_id)
+        where usage_notice is not null;
+    """
+        ),
+        matrix_id=matrix_id,
+    ).fetchall()
+    usage_notices = [item[0] for item in usage_notices]
+    return usage_notices

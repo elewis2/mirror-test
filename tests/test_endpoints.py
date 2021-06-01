@@ -107,7 +107,7 @@ class TestLibraries:
         result = client.get(f'/matrices/{TEST_MATRIX_ID}/libraries')
         assert result.status_code == HTTPStatus.OK
         library_json = result.get_json()
-        row = library_json['result'][0]
+        row = library_json['result']['records'][0]
         assert len(row) == 2
         assert 'id' in row
         assert 'library_name' in row
@@ -116,7 +116,7 @@ class TestLibraries:
         result = client.get(f'/matrices/{TEST_MATRIX_ID}/libraries')
         assert result.status_code == HTTPStatus.OK
         library_json = result.get_json()
-        assert len(library_json['result']) == 386
+        assert len(library_json['result']['records']) == 386
 
     def test_library_check_runtime(self, client):
         start = timeit.default_timer()
@@ -138,13 +138,13 @@ class TestGenes:
 
     def test_gene_result_check_keys(self, client):
         gene_json = client.get(f'/matrices/{TEST_MATRIX_ID}/genes').get_json()
-        row = gene_json['result'][0]
+        row = gene_json['result']['records'][0]
         assert len(row) == 1
         assert 'gene_id' in row
 
     def test_gene_result_count(self, client):
         gene_json = client.get(f'/matrices/{TEST_MATRIX_ID}/genes').get_json()
-        assert len(gene_json['result']) == 19470
+        assert len(gene_json['result']['records']) == 19470
 
     def test_gene_check_runtime(self, client):
         start = timeit.default_timer()
@@ -160,12 +160,12 @@ class TestCalculationsOnMultipleInputs:
         assert pak_result_multiple_inputs.status_code == HTTPStatus.OK
 
     def test_gene_stats_success_got_num_expected_results(self, pak_result_multiple_inputs):
-        assert len(pak_result_multiple_inputs.get_json()['result']) == 4
+        assert len(pak_result_multiple_inputs.get_json()['result']['records']) == 4
 
     def test_gene_stats_non_mapped_gene_reported(self, pak_result_multiple_inputs):
         non_mapped_gene_result = [
             item
-            for item in pak_result_multiple_inputs.get_json()['result']
+            for item in pak_result_multiple_inputs.get_json()['result']['records']
             if item['input_gene_id'] == FAKE_GENE_ID
         ][0]
         assert non_mapped_gene_result['percentile'] is None
@@ -175,7 +175,7 @@ class TestCalculationsOnMultipleInputs:
     def test_gene_stats_gene_not_in_coverage_reported(self, pak_result_multiple_inputs):
         not_in_coverage_gene_result = [
             item
-            for item in pak_result_multiple_inputs.get_json()['result']
+            for item in pak_result_multiple_inputs.get_json()['result']['records']
             if item['input_gene_id'] == GENE_ID_NOT_EXPECTED_IN_COVERAGE
         ][0]
         assert not_in_coverage_gene_result['percentile'] is None
@@ -187,7 +187,7 @@ class TestCalculationsOnMultipleInputs:
     ):
         gene_result = [
             item
-            for item in pak_result_multiple_inputs.get_json()['result']
+            for item in pak_result_multiple_inputs.get_json()['result']['records']
             if item['input_gene_id'] == SAMPLE_A_INPUT_NAME
         ][0]
         assert round(gene_result['percentile'], 2) == SAMPLE_A_PERC
@@ -199,7 +199,7 @@ class TestCalculationsOnMultipleInputs:
     ):
         gene_result = [
             item
-            for item in pak_result_multiple_inputs.get_json()['result']
+            for item in pak_result_multiple_inputs.get_json()['result']['records']
             if item['input_gene_id'] == SAMPLE_B_INPUT_NAME
         ][0]
         assert round(gene_result['percentile'], 2) == SAMPLE_B_PERC
@@ -221,7 +221,7 @@ class TestCalculationsOnMultipleInputs:
         assert stats.status_code == HTTPStatus.OK
         total = datetime.datetime.now() - start
 
-        result_df = pd.DataFrame(stats.json['result'])
+        result_df = pd.DataFrame(stats.json['result']['records'])
 
         # check that the external gene ids have all been mapped successfully
         # to the gene ids used in the matrix
@@ -244,6 +244,7 @@ class TestCalculationsOnSingleInput:
             f'/matrices/{TEST_MATRIX_ID}/genes/{SAMPLE_A_ID}/stats',
             json={"expression_value": SAMPLE_A_INPUT_RPKM},
         )
+
         assert result.status_code == HTTPStatus.OK
 
     def test_single_input_gene_stats_success_got_num_expected_results(self, client):
@@ -252,7 +253,7 @@ class TestCalculationsOnSingleInput:
             json={"expression_value": SAMPLE_A_INPUT_RPKM},
         )
         assert result.status_code == HTTPStatus.OK
-        assert len(result.get_json()['result']) == 1
+        assert len(result.get_json()['result']['records']) == 1
 
     def test_single_input_gene_stats_sample_a_percentile_ok(self, client):
         result = client.post(
@@ -261,7 +262,7 @@ class TestCalculationsOnSingleInput:
         )
         print(result)
         assert result.status_code == HTTPStatus.OK
-        assert round(result.get_json()['result'][0]['percentile'], 2) == SAMPLE_A_PERC
+        assert round(result.get_json()['result']['records'][0]['percentile'], 2) == SAMPLE_A_PERC
 
     def test_single_input_gene_stats_sample_a_kiqr_ok(self, client):
         result = client.post(
@@ -269,7 +270,7 @@ class TestCalculationsOnSingleInput:
             json={"expression_value": SAMPLE_A_INPUT_RPKM},
         )
         assert result.status_code == HTTPStatus.OK
-        assert round(result.get_json()['result'][0]['kiqr'], 2) == SAMPLE_A_KIQR
+        assert round(result.get_json()['result']['records'][0]['kiqr'], 2) == SAMPLE_A_KIQR
 
     def test_single_input_gene_stats_sample_b_percentile_ok(self, client):
         result = client.post(
@@ -277,7 +278,7 @@ class TestCalculationsOnSingleInput:
             json={"expression_value": SAMPLE_B_INPUT_RPKM},
         )
         assert result.status_code == HTTPStatus.OK
-        assert round(result.get_json()['result'][0]['percentile'], 2) == SAMPLE_B_PERC
+        assert round(result.get_json()['result']['records'][0]['percentile'], 2) == SAMPLE_B_PERC
 
     def test_single_input_gene_stats_sample_b_kiqr_ok(self, client):
         result = client.post(
@@ -285,7 +286,7 @@ class TestCalculationsOnSingleInput:
             json={"expression_value": SAMPLE_B_INPUT_RPKM},
         )
         assert result.status_code == HTTPStatus.OK
-        assert round(result.get_json()['result'][0]['kiqr'], 2) == SAMPLE_B_KIQR
+        assert round(result.get_json()['result']['records'][0]['kiqr'], 2) == SAMPLE_B_KIQR
 
 
 class TestFindGeneId:
