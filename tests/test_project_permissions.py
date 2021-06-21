@@ -51,7 +51,7 @@ class TestProjectPermissions:
                 public_projects = conn.execute(
                     f"""
                     select project_id, keycloak_role from metadata.keycloak_role
-                    where keycloak_role = 'unrestricted';
+                    where keycloak_role like 'unrestricted%%';
                 """
                 ).fetchall()
                 public_projects = [x[0] for x in public_projects]
@@ -82,7 +82,7 @@ class TestProjectPermissions:
                 public_and_pog_projects = conn.execute(
                     f"""
                     select project_id, keycloak_role from metadata.keycloak_role
-                    where keycloak_role in ('pog_posix','unrestricted');
+                    where keycloak_role = 'pog_posix' or keycloak_role like 'unrestricted%%';
                 """
                 ).fetchall()
                 public_and_pog_projects = [x[0] for x in public_and_pog_projects]

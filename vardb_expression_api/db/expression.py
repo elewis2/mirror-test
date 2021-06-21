@@ -11,6 +11,9 @@ import numpy as np
 import math
 
 
+PUBLIC_ACCESS_ROLES = ['unrestricted', 'unrestricted_with_usage_notice']
+
+
 def put_gene_ids_and_expression_values_into_db(
     conn: sqlalchemy.engine.Connection, temp_tablename: str, df: pandas.DataFrame
 ) -> None:
@@ -128,7 +131,7 @@ def get_permitted_projects(conn, token):
     Returns a list of project_ids for projects the user may access data from.
     """
     user_roles = token['realm_access']['roles']
-    user_roles.append('unrestricted')
+    user_roles.extend(PUBLIC_ACCESS_ROLES)
     all_roles = conn.execute(
         """
     SELECT

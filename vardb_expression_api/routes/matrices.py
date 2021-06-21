@@ -163,7 +163,7 @@ def get_matrices():
     conn = db.get_conn()
     matrix_names = conn.execute(
         f"""
-        select  from {full_name(ExpressionMatrices)};
+        select * from {full_name(ExpressionMatrices)};
 
         """
     ).fetchall()
