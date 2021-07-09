@@ -74,6 +74,27 @@ class GeneQuartilesListSchema(Schema):
     records = fields.List(fields.Nested(GeneQuartilesSchema()))
 
 
+class QCCohortSchema(Schema):
+    cohort_id = fields.String()
+
+
+class QCCohortListSchema(Schema):
+    usage_notices = fields.List(fields.String())
+    records = fields.List(fields.Nested(QCCohortSchema()))
+
+
+class QCValuesSchema(Schema):
+    matrix_gene_id = fields.String()
+    cohort_gene_id = fields.String()
+    percentile = fields.Float()
+    stddev = fields.Float()
+
+
+class QCValuesListSchema(Schema):
+    usage_notices = fields.List(fields.String())
+    records = fields.List(fields.Nested(QCValuesSchema()))
+
+
 class ExpressionValueSchema(Schema):
     analysis_id = fields.String()
     expression_value = fields.Float()
@@ -222,6 +243,59 @@ def get_genes_for_matrix(matrix_id):
         usage_notices = [dict(row) for row in get_usage_notices(conn, matrix_id)]
         return db.jsonify({"result": {"usage_notices": usage_notices, "records": records}})
 
+    else:
+        abort(HTTPStatus.NOT_FOUND, 'matrix id not found')
+
+
+@blueprint.route('/<string:matrix_id>/qc-cohorts', methods=['GET'])
+@blueprint.response(result_schema(QCCohortListSchema))
+def get_qc_cohorts_for_matrix(matrix_id):
+    """
+    Gets the list of cohorts for which there are qc values available for this matrix
+    """
+    conn = db.get_conn()
+    matrix_id_found = verify_matrix_id(conn, matrix_id)
+    if matrix_id_found:
+        stmt = text(
+            f"""select distinct cohort_id
+            from expression_matrices.expression_matrix_qc_values
+            where matrix_id = :m_id;"""
+        )
+        records = conn.execute(stmt, m_id=matrix_id).fetchall()
+        records = [dict(row) for row in records]
+        usage_notices = [dict(row) for row in get_usage_notices(conn, matrix_id)]
+        return db.jsonify({"result": {"usage_notices": usage_notices, "records": records}})
+
+    else:
+        abort(HTTPStatus.NOT_FOUND, 'matrix id not found')
+
+
+# TODO: replace table name with full_name(table)
+@blueprint.route('/<string:matrix_id>/qc-values/<string:cohort_id>', methods=['GET'])
+@blueprint.response(result_schema(QCValuesListSchema, many=False))
+def get_qc_values_for_matrix(matrix_id, cohort_id):
+    """
+    Gets the list of qc values for this matrix and this cohort
+    """
+    conn = db.get_conn()
+    matrix_id_found = verify_matrix_id(conn, matrix_id)
+    if matrix_id_found:
+        stmt = text(
+            f"""
+            select distinct
+            matrix_gene_id,
+            cohort_gene_id,
+            percentile,
+            stddev
+            from expression_matrices.expression_matrix_qc_values
+            where matrix_id = :m_id
+            and cohort_id = :cohort_id;"""
+        )
+
+        usage_notices = [dict(row) for row in get_usage_notices(conn, matrix_id)]
+        records = conn.execute(stmt, m_id=matrix_id, cohort_id=cohort_id).fetchall()
+        records = [dict(row) for row in records]
+        return db.jsonify({"result": {"usage_notices": usage_notices, "records": records}})
     else:
         abort(HTTPStatus.NOT_FOUND, 'matrix id not found')
 
