@@ -3,7 +3,7 @@ Provides the expression endpoints.
 """
 import uuid
 from http import HTTPStatus
-
+import json
 import pandas as pd
 from flask import request
 from flask_smorest import Blueprint, abort
@@ -86,8 +86,12 @@ class QCCohortListSchema(Schema):
 class QCValuesSchema(Schema):
     matrix_gene_id = fields.String()
     cohort_gene_id = fields.String()
-    percentile = fields.Float()
-    stddev = fields.Float()
+    first_quartile_kiqr = fields.Float()
+    median_kiqr = fields.Float()
+    second_quartile_kiqr = fields.Float()
+    first_quartile_percentile = fields.Float()
+    median_percentile = fields.Float()
+    third_quartile_percentile = fields.Float()
 
 
 class QCValuesListSchema(Schema):
@@ -285,8 +289,8 @@ def get_qc_values_for_matrix(matrix_id, cohort_id):
             select distinct
             matrix_gene_id,
             cohort_gene_id,
-            percentile,
-            stddev
+            qc_type,
+            qc_value
             from expression_matrices.expression_matrix_qc_values
             where matrix_id = :m_id
             and cohort_id = :cohort_id;"""
@@ -294,7 +298,33 @@ def get_qc_values_for_matrix(matrix_id, cohort_id):
 
         usage_notices = [dict(row) for row in get_usage_notices(conn, matrix_id)]
         records = conn.execute(stmt, m_id=matrix_id, cohort_id=cohort_id).fetchall()
-        records = [dict(row) for row in records]
+        if records:
+            df = pd.DataFrame(records, columns=records[0].keys())
+            df = (
+                df.pivot(
+                    index=['cohort_gene_id', 'matrix_gene_id'],
+                    columns=['qc_type'],
+                    values=['qc_value'],
+                )
+                .droplevel(0, axis=1)
+                .reset_index()
+            )
+            df = df[
+                [
+                    'matrix_gene_id',
+                    'cohort_gene_id',
+                    'first_quartile_kiqr',
+                    'median_kiqr',
+                    'third_quartile_kiqr',
+                    'first_quartile_percentile',
+                    'median_percentile',
+                    'third_quartile_percentile',
+                ]
+            ]
+            records = json.loads(df.to_json(orient='records'))
+        else:
+            records = []
+
         return db.jsonify({"result": {"usage_notices": usage_notices, "records": records}})
     else:
         abort(HTTPStatus.NOT_FOUND, 'matrix id not found')
