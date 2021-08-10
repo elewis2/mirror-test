@@ -372,7 +372,18 @@ def map_input_genes_to_matrix_gene_versions(
         FROM
             list_source
         WHERE gene_id is not null and xref_external_gene_id is not null
+        UNION
+        SELECT
+            gigm1.id as gene_id,
+            gigm2.id as matrix_gene_id
+        FROM
+            gene_info.gene_model gigm1
+            join gene_info.gene_model gigm2
+            ON (
+                gigm1.external_gene_id = gigm2.external_gene_id
+                and gigm1.external_source_id != gigm2.external_source_id
                 )
+            )
     SELECT DISTINCT
         { raw_input_table }.gene_id AS input_gene_id,
         mapped_genes.matrix_gene_id AS mapped_gene_id,
