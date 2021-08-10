@@ -14,6 +14,7 @@ from vardb_expression_api.auth import validate_token
 from vardb_expression_api.db.expression import (
     check_matrix_access,
     put_gene_ids_and_expression_values_into_db,
+    put_rsem_analysis_into_own_table,
     verify_matrix_id,
     get_usage_notices,
 )
@@ -162,6 +163,23 @@ class StatsVerboseSchema(StatsSchema):
 class StatsVerboseListSchema(Schema):
     usage_notices = fields.List(fields.String)
     records = fields.List(fields.Nested(StatsVerboseSchema()))
+
+
+class StatsVerboseFromAnalysisSchema(StatsSchema):
+    input_gene_id = fields.String(description='The input gene ID')
+    matrix_gene_id = fields.String(description='The ID of the gene as it appears in the matrix')
+    expression_value = fields.Float(description='The input RPKM')
+    percentile = fields.Float(
+        description='The percentile of the input RPKM as compared to the values in the matrix'
+    )
+    kiqr = fields.Float(
+        description='The kth interquartile range of the input RPKM as compared to the distribution in the matrix'
+    )
+
+
+class StatsVerboseFromAnalysisListSchema(Schema):
+    usage_notices = fields.List(fields.String)
+    records = fields.List(fields.Nested(StatsVerboseFromAnalysisSchema()))
 
 
 def result_schema(schema, many=True):
@@ -434,6 +452,53 @@ def gene_stats_multiple(body, matrix_id):
         raw_input_tablename = f'raw_input_{matrix_id}'
         session = get_session_id()
         put_gene_ids_and_expression_values_into_db(conn, raw_input_tablename, df)
+        mapped_gene_ids = map_input_genes_to_matrix_gene_versions(
+            conn, session, matrix_id, raw_input_tablename
+        )
+        output = get_percentile_and_kiqr(
+            conn, session, matrix_id, raw_input_tablename, mapped_gene_ids
+        )
+        records = [dict(row) for row in output]
+        usage_notices = [dict(row) for row in get_usage_notices(conn, matrix_id)]
+        return db.jsonify({"result": {"usage_notices": usage_notices, "records": records}})
+
+
+@blueprint.route(
+    '/<string:matrix_id>/stats-from-rsem-analysis/<string:analysis_id>', methods=['POST']
+)
+@blueprint.response(result_schema(StatsVerboseFromAnalysisSchema, many=False))
+def gene_analysis_stats(matrix_id, analysis_id):
+    """
+    Batch calculate the stats against the current matrix
+
+    Calculate percentile and kIQR for input expression_value values against the current matrix
+    """
+    token = validate_token(request)
+
+    with db.Conn() as conn:
+
+        matrix_id_found = verify_matrix_id(conn, matrix_id)
+        if not matrix_id_found:
+            abort(HTTPStatus.NOT_FOUND, 'matrix id not found')
+        check_matrix_access(token, matrix_id)
+
+        analysis_id_found = conn.execute(
+            text(
+                """
+            select exists (
+                select analysis_id from data.rsem_genes
+                where analysis_id = :analysis_id
+            );
+        """
+            ),
+            analysis_id=analysis_id,
+        ).fetchall()[0][0]
+        if not analysis_id_found:
+            abort(HTTPStatus.NOT_FOUND, 'rsem analysis not found')
+
+        raw_input_tablename = f'raw_input_{matrix_id}'
+        session = get_session_id()
+        put_rsem_analysis_into_own_table(conn, raw_input_tablename, analysis_id)
         mapped_gene_ids = map_input_genes_to_matrix_gene_versions(
             conn, session, matrix_id, raw_input_tablename
         )
