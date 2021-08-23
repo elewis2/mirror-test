@@ -6,6 +6,7 @@ from flask import abort
 from sqlalchemy import text
 from vardb_expression_api import db
 from vardb_schema.tables.expression_matrix_tables import ExpressionMatrices
+from vardb_schema.tables.metadata import KeycloakRole
 from vardb_schema.tools.load_tools import full_name
 import numpy as np
 import math
@@ -14,8 +15,31 @@ import math
 PUBLIC_ACCESS_ROLES = ['unrestricted', 'unrestricted_with_usage_notice']
 
 
+def load_df_in_chunks(conn, df, tablename, column_names, chunk_size=200):
+    """
+    Loads contents of a df into a db. Inserts all values as strings because that is least
+    likely to cause errors.
+    """
+    num_chunks = math.ceil(len(df) / chunk_size)
+    chunks = np.array_split(df, num_chunks)
+
+    column_list = ','.join(column_names)
+
+    def row_to_string(row):
+        return "(" + ','.join([f"'{row[col]}'" for col in column_names]) + ")"
+
+    for chunk in chunks:
+        values = chunk.apply(row_to_string, axis=1)
+        conn.execute(
+            f"""
+            insert into {tablename} ({column_list})
+            values {','.join(values.to_list())};
+        """
+        )
+
+
 def put_gene_ids_and_expression_values_into_db(
-    conn: sqlalchemy.engine.Connection, temp_tablename: str, df: pandas.DataFrame
+    conn: sqlalchemy.engine.Connection, temp_tablename: str, df: pandas.DataFrame, chunk_size=200
 ) -> None:
     """
     Enters gene-id and expression_value pairs into the db in preparation
@@ -24,8 +48,10 @@ def put_gene_ids_and_expression_values_into_db(
     Args:
         conn: the connection to the db
         temp_tablename: the name to use for the gene-id/expression_value table
-        df: the df containing the data to input
+        df: the df containing the data to input.
+            Must contain columns 'gene_id' and 'expression_value'.
     """
+
     conn.execute(
         f"""
     DROP TABLE IF EXISTS { temp_tablename } CASCADE;
@@ -34,9 +60,11 @@ def put_gene_ids_and_expression_values_into_db(
 
     """
     )
+    if df.empty:
+        return
 
     # splits the df into chunks and executes one insert statement per chunk.
-    num_chunks = math.ceil(len(df) / 200)
+    num_chunks = math.ceil(len(df) / chunk_size)
     chunks = np.array_split(df, num_chunks)
 
     for chunk in chunks:
@@ -50,7 +78,11 @@ def put_gene_ids_and_expression_values_into_db(
         )
 
 
-def verify_matrix_id(conn: sqlalchemy.engine.Connection, matrix_id: str) -> bool:
+def verify_matrix_id(
+    conn: sqlalchemy.engine.Connection,
+    matrix_id: str,
+    matrix_lookup: str = full_name(ExpressionMatrices),
+) -> bool:
     """
     Checks that the matrix id is in the database. Checks that the most recent version
     of the matrix does not have the 'deleted' flag.
@@ -68,7 +100,7 @@ def verify_matrix_id(conn: sqlalchemy.engine.Connection, matrix_id: str) -> bool
                 SELECT
                     matrices.id
                 FROM
-                    { full_name(ExpressionMatrices) } AS matrices,
+                    {matrix_lookup} AS matrices,
                     (
                         SELECT
                             *,
@@ -78,7 +110,7 @@ def verify_matrix_id(conn: sqlalchemy.engine.Connection, matrix_id: str) -> bool
                                     entry_date DESC
                             )
                         FROM
-                            { full_name(ExpressionMatrices) }
+                            {matrix_lookup}
                     ) AS matrices_sorted_by_date
                 WHERE
                     matrices.id = matrices_sorted_by_date.id
@@ -91,23 +123,28 @@ def verify_matrix_id(conn: sqlalchemy.engine.Connection, matrix_id: str) -> bool
     return matrix_id_found
 
 
-def check_matrix_access(token: Dict, matrix_id: str) -> None:
-
+def check_matrix_access(
+    conn,
+    token,
+    matrix_id,
+    matrix_lookup=full_name(ExpressionMatrices),
+    keycloak_roles=full_name(KeycloakRole),
+) -> None:
     realm_access_roles = token['realm_access']['roles']
     if 'vardb' in realm_access_roles:
         return
-    conn = db.get_conn()
-    permitted_projects = get_permitted_projects(conn, token)
+    permitted_projects = get_permitted_projects(conn, token, keycloak_roles)
     matrix_project_ids = conn.execute(
         text(
             f"""
         select unnest(project_ids) as project_id
-        from expression_matrices.expression_matrices
+        from {matrix_lookup}
         where id = :matrix_id;
     """
         ),
         matrix_id=matrix_id,
     ).fetchall()
+
     if not matrix_project_ids:
         abort(404, description="no data found for this matrix id")
     matrix_project_ids = [item[0] for item in matrix_project_ids]
@@ -123,7 +160,7 @@ def check_matrix_access(token: Dict, matrix_id: str) -> None:
             )
 
 
-def get_permitted_projects(conn, token):
+def get_permitted_projects(conn, token, keycloak_roles=full_name(KeycloakRole)):
     """
     Gets the user's roles from the token and compares them with the {keycloak_role: project_id}
     mapping in the db.
@@ -133,12 +170,12 @@ def get_permitted_projects(conn, token):
     user_roles = token['realm_access']['roles']
     user_roles.extend(PUBLIC_ACCESS_ROLES)
     all_roles = conn.execute(
-        """
+        f"""
     SELECT
         keycloak_role,
         array_agg(project_id) AS project_ids
     FROM
-        metadata.keycloak_role
+        {keycloak_roles}
     GROUP BY
         keycloak_role;
 
@@ -154,18 +191,23 @@ def get_permitted_projects(conn, token):
     return permitted_projects
 
 
-def get_usage_notices(conn, matrix_id):
+def get_usage_notices(
+    conn,
+    matrix_id,
+    matrix_lookup=full_name(ExpressionMatrices),
+    keycloak_roles=full_name(KeycloakRole),
+):
 
     usage_notices = conn.execute(
         text(
-            """
+            f"""
         select distinct usage_notice
         from (
             select unnest(project_ids) as project_id
-            from expression_matrices.expression_matrices
+            from {matrix_lookup}
             where id = :matrix_id
         ) em
-        join metadata.keycloak_role
+        join {keycloak_roles}
         using (project_id)
         where usage_notice is not null;
     """

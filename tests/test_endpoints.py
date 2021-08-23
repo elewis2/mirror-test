@@ -8,8 +8,8 @@ import pytest
 import vardb_expression_api.main as vdbe_api
 import tests
 
-MAX_QUERY_DURATION = 15
-MAX_KIQR_CALC_TIME = 15
+MAX_QUERY_DURATION = 30
+MAX_KIQR_CALC_TIME = 30
 
 TEST_MATRIX_ID = 'tcga_coadread_t_main_matrices_v9'
 FAKE_TEST_MATRIX_ID = 'not_real_matrix_id'
@@ -77,7 +77,9 @@ def session_client():
 def pak_result_multiple_inputs(session_client):
     """Takes a relatively long time to run this query, and there are many tests on it,
     so run once, do multiple tests on output."""
+
     result = session_client.post(f'/matrices/{TEST_MATRIX_ID}/stats', json=TEST_JSON_INPUT)
+
     assert result.status_code == HTTPStatus.OK
     return result
 
@@ -168,9 +170,9 @@ class TestCalculationsOnMultipleInputs:
             for item in pak_result_multiple_inputs.get_json()['result']['records']
             if item['input_gene_id'] == FAKE_GENE_ID
         ][0]
-        assert non_mapped_gene_result['percentile'] is None
-        assert non_mapped_gene_result['kiqr'] is None
-        assert non_mapped_gene_result['matrix_gene_id'] == 'no mapped gene id found'
+        assert str(non_mapped_gene_result['percentile']) == 'nan'
+        assert str(non_mapped_gene_result['kiqr']) == 'nan'
+        assert non_mapped_gene_result['mapped_gene_id'] == 'no mapped gene id found'
 
     def test_gene_stats_gene_not_in_coverage_reported(self, pak_result_multiple_inputs):
         not_in_coverage_gene_result = [
@@ -178,9 +180,9 @@ class TestCalculationsOnMultipleInputs:
             for item in pak_result_multiple_inputs.get_json()['result']['records']
             if item['input_gene_id'] == GENE_ID_NOT_EXPECTED_IN_COVERAGE
         ][0]
-        assert not_in_coverage_gene_result['percentile'] is None
-        assert not_in_coverage_gene_result['kiqr'] is None
-        assert not_in_coverage_gene_result['matrix_gene_id'] == 'no mapped gene id found'
+        assert str(not_in_coverage_gene_result['percentile']) == 'nan'
+        assert str(not_in_coverage_gene_result['kiqr']) == 'nan'
+        assert not_in_coverage_gene_result['mapped_gene_id'] == 'no mapped gene id found'
 
     def test_gene_stats_results_correct_for_genes_in_coverage_sample_a(
         self, pak_result_multiple_inputs
@@ -192,7 +194,7 @@ class TestCalculationsOnMultipleInputs:
         ][0]
         assert round(gene_result['percentile'], 2) == SAMPLE_A_PERC
         assert round(gene_result['kiqr'], 2) == SAMPLE_A_KIQR
-        assert gene_result['matrix_gene_id'] == SAMPLE_A_ID
+        assert gene_result['mapped_gene_id'] == SAMPLE_A_ID
 
     def test_gene_stats_results_correct_for_genes_in_coverage_sample_b(
         self, pak_result_multiple_inputs
@@ -202,9 +204,10 @@ class TestCalculationsOnMultipleInputs:
             for item in pak_result_multiple_inputs.get_json()['result']['records']
             if item['input_gene_id'] == SAMPLE_B_INPUT_NAME
         ][0]
+
         assert round(gene_result['percentile'], 2) == SAMPLE_B_PERC
         assert round(gene_result['kiqr'], 2) == SAMPLE_B_KIQR
-        assert gene_result['matrix_gene_id'] == SAMPLE_B_ID
+        assert gene_result['mapped_gene_id'] == SAMPLE_B_ID
 
     def test_gene_stats_results_runtime(self, client):
 
@@ -227,12 +230,13 @@ class TestCalculationsOnMultipleInputs:
         # to the gene ids used in the matrix
 
         external_gene_ids_df = result_df[result_df['input_gene_id'].str.find('_hg19') == -1]
-        assert 'no mapped gene id found' not in external_gene_ids_df.matrix_gene_id.to_list()
+
+        assert 'no mapped gene id found' not in external_gene_ids_df.mapped_gene_id.to_list()
 
         # check that the cross referenced gene ids have all been mapped successfully to
         # the gene ids used in the matrix
 
-        assert 'no mapped gene id found' not in external_gene_ids_df.matrix_gene_id.to_list()
+        assert 'no mapped gene id found' not in external_gene_ids_df.mapped_gene_id.to_list()
 
         assert result_df.shape[0] == 300
         assert total.total_seconds() < 25

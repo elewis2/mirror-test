@@ -1,0 +1,91 @@
+"""
+SQL used in the calculate_percentile and calculate_kiqr functions in stats.py.
+SQL is separated out so that it's easily testable.
+
+ """
+
+
+CALCULATE_KIQRS = """
+    SELECT
+        {input_expvals}.unique_mapped_gene_id_pair,
+        CASE WHEN iqr != 0 THEN (
+            (
+                {input_expvals}.expression_value :: float - quartiles.median
+            ) / quartiles.iqr
+        ) ELSE NULL END AS kiqr
+    FROM
+        {input_expvals},
+        (SELECT
+            gene_id,
+            expression_value_q2 AS median,
+            expression_value_q3 - expression_value_q1 AS iqr
+        FROM
+            {matrix_quartiles}
+        WHERE
+            matrix_id = :matrix_id
+        ) as quartiles
+    WHERE
+        {input_expvals}.mapped_gene_id = quartiles.gene_id;
+
+    """
+
+
+CALCULATE_PERCENTILES = """
+    SELECT
+        unique_mapped_gene_id_pair,
+        (
+            (num_lower :: float * 2 + num_equal :: float) / (num_records :: float * 2)
+        ) * 100 AS percentile
+    FROM
+        (
+        SELECT
+            unique_mapped_gene_id_pair,
+            count(unique_mapped_gene_id_pair) AS num_records,
+            sum(matrix_val_is_equal :: int) AS num_equal,
+            sum(matrix_val_is_lower :: int) AS num_lower
+        FROM
+            (
+            SELECT
+                {input_expvals}.unique_mapped_gene_id_pair,
+                {input_expvals}.expression_value :: float = {matrix_expvals}.expression_value AS matrix_val_is_equal,
+                {input_expvals}.expression_value :: float > {matrix_expvals}.expression_value AS matrix_val_is_lower
+            FROM
+                {input_expvals},
+                {matrix_expvals}
+            WHERE
+                {input_expvals}.mapped_gene_id = {matrix_expvals}.gene_id
+                AND {matrix_expvals}.matrix_id = :matrix_id
+            ) AS comparisons
+        GROUP BY
+            unique_mapped_gene_id_pair
+        ) AS comparison_counts;
+        """
+
+
+CALCULATE_KIQR_FOR_SINGLE_GENE = """
+        SELECT
+            CASE
+                WHEN expression_value_q3 = expression_value_q1 THEN NULL
+                ELSE (:input_expression_value - expression_value_q2) /(expression_value_q3 - expression_value_q1)
+            END AS kiqr
+        FROM
+            {matrix_quartiles}
+        WHERE
+            matrix_id = :matrix_id
+            AND gene_id = :gene_id;
+    """
+
+CALCULATE_PERCENTILE_FOR_SINGLE_GENE = """
+            SELECT
+            CASE
+                WHEN expression_value = :input_expression_value THEN 'equal'
+                WHEN expression_value > :input_expression_value THEN 'greater'
+                WHEN expression_value < :input_expression_value THEN 'lower'
+                ELSE NULL
+                END AS expression_value_comparison
+            FROM
+                {matrix_expvals}
+            WHERE
+                matrix_id = :matrix_id
+                AND gene_id = :gene_id;
+    """
