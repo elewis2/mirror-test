@@ -43,6 +43,10 @@ from .gene_mapping_sql import CREATE_GENE_MAP, GET_GENEMAPPED_INPUT
 from .expression import put_gene_ids_and_expression_values_into_db
 
 
+class VardbMicroError(Exception):
+    pass
+
+
 def calculate_kiqrs(
     conn: sqlalchemy.engine.Connection,
     input_vals: str,
@@ -50,13 +54,21 @@ def calculate_kiqrs(
     matrix_quartiles: str,
 ) -> None:
     """
-    Generates sql to calculate iqrs. Adds rows with 'null' for iqr value if
-    iqr can't be calculated due to divide-by-zero error.
+    Gets a dataframe containing mapped gene ids and kiqrs for this matrix and this
+    set of input values.
 
     Args:
         conn (sqlalchemy.engine.Connection): the connection to the db
-        filtered_input_values: the name of the table containing the input expression values for the genes actually found in the matrix
+        input_vals: the full name of the table containing the input expression
+            values for the genes actually found in the matrix
         matrix_id: the id of the matrix, used to restrict search
+        matrix_quartiles: the full name of the table containing the matrix quartile values
+
+    Returns:
+        dataframe
+
+    Raises:
+        VardbMicroError if the sql results have unexpected columns
     """
 
     result_proxy = conn.execute(
@@ -64,6 +76,8 @@ def calculate_kiqrs(
         matrix_id=matrix_id,
     )
     keys = result_proxy.keys()
+    if keys != ['unique_mapped_gene_id_pair', 'kiqr']:
+        raise VardbMicroError('unexpected column names in sql results')
     results = result_proxy.fetchall()
     return pd.DataFrame(results, columns=keys)
 
@@ -75,11 +89,22 @@ def calculate_percentiles(
     matrix_expvals: str,
 ) -> None:
     """
-    Generates sql to calculate percentiles.
+    Gets a dataframe containing mapped gene ids and kiqrs for this matrix and this
+    set of input values.
 
     Args:
-        filtered_input_values: the name of the table containing the input expression_values
-        matrix_id: the id of the matrix, used to restrict search of the matrix_coverage_values
+        conn (sqlalchemy.engine.Connection): the connection to the db
+        input_vals: the full name of the table containing the input expression
+            values for the genes actually found in the matrix
+        matrix_id: the id of the matrix, used to restrict search
+        matrix_expvals: the full name of the table containing the matrix expression values
+
+    Returns:
+        dataframe
+
+    Raises:
+        VardbMicroError if the sql results have unexpected columns
+
     """
 
     result_proxy = conn.execute(
@@ -87,32 +112,49 @@ def calculate_percentiles(
         matrix_id=matrix_id,
     )
     keys = result_proxy.keys()
+    if keys != ['unique_mapped_gene_id_pair', 'percentile']:
+        raise VardbMicroError('unexpected column names in sql results')
     results = result_proxy.fetchall()
     return pd.DataFrame(results, columns=keys)
 
 
 def get_percentile_and_kiqr(
     conn: sqlalchemy.engine.Connection,
-    session_id: str,
     matrix_id: str,
     input_vals: str,
     matrix_expvals: str = full_name(ExpressionMatrixCoverageValues),
     matrix_quartiles: str = full_name(ExpressionMatrixQuartiles),
 ) -> List[Dict]:
-    # create a filtered version of the input (gene, expression_value) list, containing only the
-    # expression_values for genes that are actually included in the matrix definition
+    """
+    Gets a dataframe containing mapped gene ids, kiqrs and percentiles for this matrix and
+    set of input values.
 
-    # collect the data from the db and merge it as dfs
+    Args:
+        conn (sqlalchemy.engine.Connection): the connection to the db
+        input_vals: the full name of the table containing the input expression
+            values for the genes actually found in the matrix
+        matrix_id: the id of the matrix, used to restrict search
+        matrix_expvals: the full name of the table containing the matrix expression values
+        matrix_quartiles: the full name of the table containing the matrix quartile values
+
+    Returns:
+        dataframe
+
+    Raises:
+        VardbMicroError if the sql results have unexpected columns
+
+    """
     gene_mappings = conn.execute(GET_GENEMAPPED_INPUT.format(genemapped_input=input_vals))
-    df = pd.DataFrame(
-        gene_mappings.fetchall(),
-        columns=[
-            'input_gene_id',
-            'mapped_gene_id',
-            'unique_mapped_gene_id_pair',
-            'expression_value',
-        ],
-    )
+    keys = gene_mappings.keys()
+    if keys != [
+        'input_gene_id',
+        'mapped_gene_id',
+        'unique_mapped_gene_id_pair',
+        'expression_value',
+    ]:
+        raise VardbMicroError('unexpected column names in sql results')
+
+    df = pd.DataFrame(gene_mappings.fetchall(), columns=keys)
 
     kiqrs = calculate_kiqrs(
         conn=conn,
@@ -145,19 +187,27 @@ def create_matrix_gene_to_input_gene_map(
     """
     Do the percentile and kiqr calculations on some gene_id/expression_value input.
 
-    Match either the input gene_id (ENSG003.13_hg19 -> ENSG003.13_hg19)
-    or the version of the input gene_id that is actually used in the coverage analysis
-    (ENSG003 -> ENGS003.13_hg19). Does not convert ensembl gene names to tcga gene names
-    or vice versa.
+    Attempts to match gene ids used in the input values to gene ids used in the matrix.
+
+    Possible matches:
+        exact match: eg ENSG003.13_hg19 -> ENSG003.13_hg19
+        external gene id to versioned gene id: eg ENSG003 -> ENSG003.13_hg19
+        versioned gene id to different versioned gene id: eg ENSG01.1_hg19 -> ENSG01.2->hg19
+        gene id to gene id with different external source: eg ENSG002.1_hg19 -> TCGA|gene10_hg19
+        external gene id to gene id with different external source: eg ENSG002 -> TCGA|gene10_hg19
 
     The field 'unique_mapped_gene_id_pair' is the combo of the input gene id and the
-    corresponding matrix gene id.
+    corresponding matrix gene id, joined by a comma: eg, 'ENSG003,ENSG003.1_hg19' and is unique in
+    this table (except for null values where no mapping is found).
 
     Args:
         conn: the connection to the db
         session_id: a string used to mark any temp storage as belonging to this session
         matrix_id: the id of the matrix of interest
         raw_input_table: the name of the table in the db containing the input gene ids and expression_values.
+        gene_model: the full name of the table containing gene model information
+        gene_xref: the full name of the table containing gene cross reference information
+        matrix_genes: the full name of the table containing the list of matrix gene ids
 
     Returns:
         the name of the table containing the results of the percentile and kiqr calculations.
@@ -191,16 +241,33 @@ def do_stats_on_input_df(
     matrix_expvals=full_name(ExpressionMatrixCoverageValues),
     matrix_quartiles=full_name(ExpressionMatrixQuartiles),
 ):
+    """
+    For a provided dataframe containing gene ids and expression values, gets percentile and stats
+    information for this info compared to the provided matrix_id.
+
+    Args:
+        conn: the connection to the db
+        df: a dataframe containing 'gene_id' and 'expression_value' columns
+        matrix_id: the id of the matrix of interest
+        gene_model: the full name of the table containing gene model information
+        gene_xref: the full name of the table containing gene cross reference information
+        matrix_genes: the full name of the table containing the list of matrix gene ids
+        matrix_expvals: the full name of the table containing the list of matrix expression values
+        matrix_quartiles: the full name of the table containing the list of matrix quartiles
+
+    Returns:
+        dataframe
+    """
     session_id = ''.join(str(uuid.uuid4()).split('-'))
     session_uuid = uuid.uuid5(uuid.NAMESPACE_DNS, matrix_id + session_id)
     tablename_frag = ''.join(str(session_uuid).split('-'))
     raw_input_tablename = f'microsv_raw_input_{tablename_frag}'
     put_gene_ids_and_expression_values_into_db(conn, raw_input_tablename, df)
-    mapped_gene_ids = create_matrix_gene_to_input_gene_map(
+    mapped_input_values = create_matrix_gene_to_input_gene_map(
         conn, session_id, matrix_id, raw_input_tablename, matrix_genes, gene_model, gene_xref
     )
     output = get_percentile_and_kiqr(
-        conn, session_id, matrix_id, mapped_gene_ids, matrix_expvals, matrix_quartiles
+        conn, matrix_id, mapped_input_values, matrix_expvals, matrix_quartiles
     )
     return output
 
@@ -220,6 +287,7 @@ def calculate_percentile_for_single_gene(
         matrix_id: the id of the matrix to check
         gene_id: the id of the gene to check
         expression_value: the input expression_value
+        matrix_expvals: the full name of the table containing the matrix expression values
 
     Returns:
         the percentile for the input expression_value
@@ -254,6 +322,7 @@ def calculate_kiqr_for_single_gene(
         matrix_id: the id of the matrix to check
         gene_id: the id of the gene to check
         expression_value: the input expression_value
+        matrix_quartiles: the full name of the table containing the matrix quartile values
 
     Returns:
         the kiqr for the input expression_value

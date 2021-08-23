@@ -19,6 +19,16 @@ def load_df_in_chunks(conn, df, tablename, column_names, chunk_size=200):
     """
     Loads contents of a df into a db. Inserts all values as strings because that is least
     likely to cause errors.
+
+    Args:
+        conn: the connection to the db
+        df: the dataframe containing the columns to insert
+        tablename: the name of the table in the db to insert into; must have column names
+            matching the columns in the df that will be inserted
+        column_names: the list of columns to insert. each name in column_names must
+            match a column name in the df and a column name in the table
+        chunk_size: the size of chunk to use
+
     """
     num_chunks = math.ceil(len(df) / chunk_size)
     chunks = np.array_split(df, num_chunks)
@@ -50,6 +60,7 @@ def put_gene_ids_and_expression_values_into_db(
         temp_tablename: the name to use for the gene-id/expression_value table
         df: the df containing the data to input.
             Must contain columns 'gene_id' and 'expression_value'.
+        chunk_size: the size of chunk to use.
     """
 
     conn.execute(
@@ -90,6 +101,7 @@ def verify_matrix_id(
     Args:
         matrix_id: the id to check for
         conn: the connection to the db
+        matrix_lookup: the full name of the table to query
 
     Returns:
         matrix_id_found: True if the matrix id is found
@@ -130,6 +142,19 @@ def check_matrix_access(
     matrix_lookup=full_name(ExpressionMatrices),
     keycloak_roles=full_name(KeycloakRole),
 ) -> None:
+    """
+    Checks that the user is permitted to access the data for this matrix. Aborts with
+    error code 403 if the user is not permitted to access the data and 404 if the
+    matrix is not found.
+
+    Args:
+        token: the auth token provided by keycloak
+        matrix_id: the id of the matrix to check
+        conn: the connection to the db
+        matrix_lookup: the full name of the matrix table to query
+        keycloak_roles: the full name of the keycloak role table to query
+
+    """
     realm_access_roles = token['realm_access']['roles']
     if 'vardb' in realm_access_roles:
         return
@@ -165,7 +190,13 @@ def get_permitted_projects(conn, token, keycloak_roles=full_name(KeycloakRole)):
     Gets the user's roles from the token and compares them with the {keycloak_role: project_id}
     mapping in the db.
 
-    Returns a list of project_ids for projects the user may access data from.
+    Args:
+        token: the auth token provided by keycloak
+        conn: the connection to the db
+        keycloak_roles: the full name of the keycloak role table to query
+
+    Returns:
+        a list of project_ids for projects the user may access data from.
     """
     user_roles = token['realm_access']['roles']
     user_roles.extend(PUBLIC_ACCESS_ROLES)
@@ -197,7 +228,19 @@ def get_usage_notices(
     matrix_lookup=full_name(ExpressionMatrices),
     keycloak_roles=full_name(KeycloakRole),
 ):
+    """
+    Gets a list of usage notices associated with projects that have data in the matrix with
+    the matrix id provided.
 
+    Args:
+        conn: the connection to the db
+        matrix_id: the id of the matrix to check for usage notices for
+        matrix_lookup: the full name of the table to get the project/matrix info from
+        keycloak_roles: the full name of the keycloak role table to query
+
+    Returns:
+        a list of strings
+    """
     usage_notices = conn.execute(
         text(
             f"""

@@ -13,15 +13,12 @@ from vardb_expression_api import db
 from vardb_expression_api.auth import validate_token
 from vardb_expression_api.db.expression import (
     check_matrix_access,
-    put_gene_ids_and_expression_values_into_db,
     verify_matrix_id,
     get_usage_notices,
 )
 from vardb_expression_api.db.stats import (
     calculate_kiqr_for_single_gene,
     calculate_percentile_for_single_gene,
-    get_percentile_and_kiqr,
-    create_matrix_gene_to_input_gene_map,
     do_stats_on_input_df,
 )
 from vardb_schema.tables.expression_matrix_tables import (

@@ -259,8 +259,12 @@ class TestStatsE2E:
             gene_model=gene_models,
         )
         assert stats.mapped_gene_id.tolist() == [
+            'no mapped gene id found',
+            'no mapped gene id found',
             'X',
-            'no mapped gene id found',
-            'no mapped gene id found',
         ]
-        assert [str(item) for item in stats.percentile.tolist()] == ['50.0', 'nan', 'nan']
+        assert [str(item) for item in stats.percentile.tolist()] == [
+            'nan',
+            'nan',
+            '50.0',
+        ]

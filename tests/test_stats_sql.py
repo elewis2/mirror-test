@@ -218,7 +218,6 @@ class TestGetPercentileAndKiqr:
         )
         results = get_percentile_and_kiqr(
             conn=stats_conn,
-            session_id=session_id,
             matrix_id=matrix_id,
             input_vals=input_expvals,
             matrix_expvals=matrix_expvals,

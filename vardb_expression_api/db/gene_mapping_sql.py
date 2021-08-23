@@ -1,8 +1,8 @@
 """
 SQL used to get a map between matrix gene ids and input gene ids.
 SQL is separated out so that it's easily testable.
-
  """
+
 
 """
 Creates a table containing all possible gene_ids that could
@@ -105,8 +105,12 @@ CREATE_GENE_MAP = """
         );
     """
 
+
+"""
+Gets the contents of the temp table containing the genemapped input values.
+ """
 GET_GENEMAPPED_INPUT = """
-    SELECT
+    SELECT DISTINCT
         input_gene_id,
         mapped_gene_id,
         unique_mapped_gene_id_pair,
