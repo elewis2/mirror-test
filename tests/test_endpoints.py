@@ -49,30 +49,6 @@ TEST_JSON_INPUT = {
 # vardb_schema's gene_models table but is not expected in the gene list for
 
 
-@pytest.fixture()
-def client():
-    """Provides access to the app"""
-    vdbe_api.app.config['TESTING'] = True
-    with vdbe_api.app.test_client() as client:
-        data = {'username': os.environ['API_USER'], 'password': os.environ['API_PASS']}
-        result = client.post('token', json=data)
-        assert result.status_code == HTTPStatus.OK
-        client.environ_base['HTTP_AUTHORIZATION'] = result.json['token']
-        yield client
-
-
-@pytest.fixture(scope='session')
-def session_client():
-    """Use for queries that take longer to run - run once, do multiple tests"""
-    vdbe_api.app.config['TESTING'] = True
-    with vdbe_api.app.test_client() as client:
-        data = {'username': os.environ['API_USER'], 'password': os.environ['API_PASS']}
-        result = client.post('token', json=data)
-        assert result.status_code == HTTPStatus.OK
-        client.environ_base['HTTP_AUTHORIZATION'] = result.json['token']
-        yield client
-
-
 @pytest.fixture(scope='session')
 def pak_result_multiple_inputs(session_client):
     """Takes a relatively long time to run this query, and there are many tests on it,
@@ -248,7 +224,6 @@ class TestCalculationsOnSingleInput:
             f'/matrices/{TEST_MATRIX_ID}/genes/{SAMPLE_A_ID}/stats',
             json={"expression_value": SAMPLE_A_INPUT_RPKM},
         )
-
         assert result.status_code == HTTPStatus.OK
 
     def test_single_input_gene_stats_success_got_num_expected_results(self, client):

@@ -32,29 +32,6 @@ from vardb_schema.tools.connection_tools import get_connection, get_url, get_ses
 # from sqlalchemy.engine.url import URL
 
 
-# TODO: make configurable
-DEFAULT_ROLE = 'vardb_admin'
-
-
-@pytest.fixture()
-def dev_app():
-    """
-    Provides a client with a connection to keycloak_dev. To be used for testing permissions
-    when test users are defined on the keycloak_dev side.
-    """
-    vdbe_api.app.config['TESTING'] = True
-    vdbe_api.app.config['ENV'] = 'development'
-    global_config_path = vdbe_api.global_config_path
-    current_config_path = os.path.join(global_config_path, 'development.ini')
-    current_config = configparser.ConfigParser()
-    current_config.read(current_config_path)
-    vdbe_api.app.config.keycloak = current_config['keycloak']
-    vdbe_api.app.config.db = current_config['db']
-    with open(vdbe_api.app.config.keycloak['keyfile'], 'r') as keycloak_keyfile:
-        vdbe_api.app.config.keycloak['key'] = keycloak_keyfile.read()
-    yield vdbe_api.app
-
-
 @pytest.fixture()
 def session_id():
     s_id = get_session_id()
@@ -87,8 +64,8 @@ def gene_xref(session_id):
 
 
 @pytest.fixture()
-def stats_conn(dev_app, matrix_genes, gene_models, gene_xref, matrix_expvals, matrix_quartiles):
-    with dev_app.test_client() as client:
+def stats_conn(test_app, matrix_genes, gene_models, gene_xref, matrix_expvals, matrix_quartiles):
+    with test_app.test_client() as client:
         data = {
             "username": "vardb2_testuser_vardb_only",
             "password": "test",

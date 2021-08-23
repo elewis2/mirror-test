@@ -293,7 +293,7 @@ def calculate_percentile_for_single_gene(
         the percentile for the input expression_value
     """
     expression_value_comparisons = conn.execute(
-        text(CALCULATE_PERCENTILE_FOR_SINGLE_GENE.format(matrix_expvals)),
+        text(CALCULATE_PERCENTILE_FOR_SINGLE_GENE.format(matrix_expvals=matrix_expvals)),
         matrix_id=matrix_id,
         gene_id=gene_id,
         input_expression_value=expression_value,
@@ -328,7 +328,7 @@ def calculate_kiqr_for_single_gene(
         the kiqr for the input expression_value
     """
     kiqr = conn.execute(
-        text(CALCULATE_KIQR_FOR_SINGLE_GENE.format(matrix_quartiles)),
+        text(CALCULATE_KIQR_FOR_SINGLE_GENE.format(matrix_quartiles=matrix_quartiles)),
         input_expression_value=expression_value,
         matrix_id=matrix_id,
         gene_id=gene_id,

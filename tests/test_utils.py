@@ -19,15 +19,6 @@ from vardb_expression_api.db.expression import (
 )
 from vardb_schema.tools.connection_tools import get_connection, get_url, get_session_id
 
-"""
-# TODO: module docstring
-# TODO: update get_url args to match pr comments of other funcs
- """
-
-
-# TODO: make configurable
-DEFAULT_ROLE = 'vardb_admin'
-
 
 @pytest.fixture()
 def session_id():
@@ -46,27 +37,8 @@ def keycloak_roles(session_id):
 
 
 @pytest.fixture()
-def dev_app():
-    """
-    Provides a client with a connection to keycloak_dev. To be used for testing permissions
-    when test users are defined on the keycloak_dev side.
-    """
-    vdbe_api.app.config['TESTING'] = True
-    vdbe_api.app.config['ENV'] = 'development'
-    global_config_path = vdbe_api.global_config_path
-    current_config_path = os.path.join(global_config_path, 'development.ini')
-    current_config = configparser.ConfigParser()
-    current_config.read(current_config_path)
-    vdbe_api.app.config.keycloak = current_config['keycloak']
-    vdbe_api.app.config.db = current_config['db']
-    with open(vdbe_api.app.config.keycloak['keyfile'], 'r') as keycloak_keyfile:
-        vdbe_api.app.config.keycloak['key'] = keycloak_keyfile.read()
-    yield vdbe_api.app
-
-
-@pytest.fixture()
-def utils_conn(dev_app, matrix_lookup, keycloak_roles):
-    with dev_app.test_client() as client:
+def utils_conn(test_app, matrix_lookup, keycloak_roles):
+    with test_app.test_client() as client:
         data = {
             "username": "vardb2_testuser_vardb_only",
             "password": "test",
@@ -114,8 +86,8 @@ def utils_conn(dev_app, matrix_lookup, keycloak_roles):
 
 
 @pytest.fixture()
-def token(dev_app):
-    with dev_app.test_client() as client:
+def token(test_app):
+    with test_app.test_client() as client:
         data = {
             "username": "vardb2_testuser_pog_only",
             "password": "test",
@@ -126,9 +98,9 @@ def token(dev_app):
 
         content = jwt.decode(
             jwt=result.json['token'],
-            key=dev_app.config.keycloak['key'],
+            key=test_app.config.keycloak['key'],
             algorithms=['RS256'],
-            audience=dev_app.config.keycloak['aud'],
+            audience=test_app.config.keycloak['aud'],
         )
         return content
 

@@ -86,7 +86,14 @@ The config used to run the app is based on the env variable FLASK_ENV, which has
 export FLASK_ENV='development'
 ```
 
-before running the app or tests. The export statement is included in all instructions below.
+before running the app for development, or
+
+
+```bash
+export FLASK_ENV='test'
+```
+
+for tests. The export statement is included where necessary in all instructions below.
 
 ### Running the app with flask
 
@@ -100,7 +107,7 @@ Then in a browser go to [http://127.0.0.1:5000/matrices](http://127.0.0.1:5000/m
 
 ### Running tests
 
-Install the app as shown above. Then run
+Install the app as shown above. (You do not need to start it.) Then run
 
 ```bash
 FLASK_ENV='development' pytest tests
