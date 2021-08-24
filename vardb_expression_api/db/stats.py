@@ -334,3 +334,39 @@ def calculate_kiqr_for_single_gene(
         gene_id=gene_id,
     ).fetchall()
     return kiqr[0]['kiqr']
+
+
+def do_gene_map_for_single_gene(
+    conn,
+    session_id,
+    matrix_id,
+    gene_id,
+    gene_model=full_name(GeneModel),
+    gene_xref=full_name(GeneCrossReference),
+    matrix_genes=full_name(ExpressionMatrixGenes),
+):
+
+    raw_input_table = text('(select :input_gene_id as gene_id, 0 as expression_value)')
+    output_table = f'microsv_genemap_{session_id}'
+
+    conn.execute(
+        text(
+            CREATE_GENE_MAP.format(
+                tablename=output_table,
+                raw_input_table=raw_input_table,
+                gene_model=full_name(GeneModel),
+                gene_xref=full_name(GeneCrossReference),
+                matrix_genes=full_name(ExpressionMatrixGenes),
+            )
+        ),
+        matrix_id=matrix_id,
+        input_gene_id=gene_id,
+    )
+
+    mapped_ids = conn.execute(
+        f"""
+        select distinct mapped_gene_id as gene_id from {output_table};
+    """
+    ).fetchall()
+
+    return mapped_ids

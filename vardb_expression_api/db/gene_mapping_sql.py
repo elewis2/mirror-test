@@ -79,25 +79,25 @@ CREATE_GENE_MAP = """
             WHERE gene_id is not null and gigm.id is not null
         )
     SELECT DISTINCT
-        {raw_input_table}.gene_id AS input_gene_id,
+        raw_input_table.gene_id AS input_gene_id,
         apmgm.matrix_gene_id AS mapped_gene_id,
         apmgm.matrix_gene_id || ',' || apmgm.input_id AS unique_mapped_gene_id_pair,
-        {raw_input_table}.expression_value
+        raw_input_table.expression_value
     FROM
-        {raw_input_table}
+        {raw_input_table} raw_input_table
         JOIN all_possible_matrix_gene_mappings apmgm ON (
-            {raw_input_table}.gene_id = apmgm.input_id
+            raw_input_table.gene_id = apmgm.input_id
         );
 
     INSERT INTO
         {tablename}
     SELECT
-        {raw_input_table}.gene_id AS input_gene_id,
+        raw_input_table.gene_id AS input_gene_id,
         'no mapped gene id found' AS mapped_gene_id
     FROM
-        {raw_input_table}
+        {raw_input_table} raw_input_table
     WHERE
-        {raw_input_table}.gene_id NOT IN (
+        raw_input_table.gene_id NOT IN (
             SELECT
                 input_gene_id
             FROM

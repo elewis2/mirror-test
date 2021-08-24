@@ -20,6 +20,9 @@ from vardb_expression_api.db.stats import (
     calculate_kiqr_for_single_gene,
     calculate_percentile_for_single_gene,
     do_stats_on_input_df,
+    do_gene_map_for_single_gene,
+    CREATE_GENE_MAP,
+    GET_GENEMAPPED_INPUT,
 )
 from vardb_schema.tables.expression_matrix_tables import (
     ExpressionMatrices,
@@ -485,45 +488,8 @@ def find_gene_id(matrix_id, gene_id):
 
     with db.Conn() as conn:
         verify_matrix_id(conn, matrix_id)
-
-        match_in_same_genome_reference = conn.execute(
-            text(
-                """
-        SELECT
-            DISTINCT gene_id
-        FROM
-            expression_matrices.expression_matrix_genes
-            JOIN gene_info.gene_model ON (
-                gene_info.gene_model.id = expression_matrices.expression_matrix_genes.gene_id
-            )
-        WHERE
-            matrix_id = :matrix_id
-            AND gene_info.gene_model.external_gene_id = :gene_id;
-        """
-            ),
-            matrix_id=matrix_id,
-            gene_id=gene_id,
-        ).fetchall()
-        if match_in_same_genome_reference:
-            return db.jsonify_result(match_in_same_genome_reference)
-
-        match_in_cross_reference = conn.execute(
-            text(
-                """
-        SELECT
-            DISTINCT gene_id
-        FROM
-            expression_matrices.expression_matrix_genes emg
-            JOIN gene_info.gene_cross_reference gcr ON (emg.gene_id = gcr.to_gene_id)
-            JOIN gene_info.gene_model gm ON (gcr.from_gene_id = gm.id)
-        WHERE
-            emg.matrix_id = :matrix_id
-            AND gm.external_gene_id = :gene_id;
-        """
-            ),
-            matrix_id=matrix_id,
-            gene_id=gene_id,
-        ).fetchall()
-        if match_in_cross_reference:
-            return db.jsonify_result(match_in_cross_reference)
-        return db.jsonify_result([])
+        session_id = get_session_id()
+        matching_genes = do_gene_map_for_single_gene(
+            conn=conn, session_id=session_id, matrix_id=matrix_id, gene_id=gene_id
+        )
+        return db.jsonify_result(matching_genes)
