@@ -21,8 +21,11 @@ from vardb_expression_api.db.expression import (
 from vardb_expression_api.db.stats import (
     calculate_kiqr_for_single_gene,
     calculate_percentile_for_single_gene,
-    get_percentile_and_kiqr,
-    map_input_genes_to_matrix_gene_versions,
+    do_stats_on_input_df,
+    do_gene_map_for_single_gene,
+    do_stats_on_input_analysis_id,
+    CREATE_GENE_MAP,
+    GET_GENEMAPPED_INPUT,
 )
 from vardb_schema.tables.expression_matrix_tables import (
     ExpressionMatrices,
@@ -228,7 +231,7 @@ def get_libraries_for_matrix(matrix_id):
     if not matrix_id_found:
         abort(HTTPStatus.NOT_FOUND, 'matrix id not found')
 
-    check_matrix_access(token, matrix_id)
+    check_matrix_access(conn, token, matrix_id)
 
     stmt = text(
         f"""SELECT
@@ -442,23 +445,19 @@ def gene_stats_multiple(body, matrix_id):
     """
     token = validate_token(request)
     df = pd.DataFrame(body['data'])
+    if df.empty:
+        return db.jsonify({"result": {"usage_notices": [], "records": []}})
 
     with db.Conn() as conn:
 
         matrix_id_found = verify_matrix_id(conn, matrix_id)
         if not matrix_id_found:
             abort(HTTPStatus.NOT_FOUND, 'matrix id not found')
-        check_matrix_access(token, matrix_id)
-        raw_input_tablename = f'raw_input_{matrix_id}'
-        session = get_session_id()
-        put_gene_ids_and_expression_values_into_db(conn, raw_input_tablename, df)
-        mapped_gene_ids = map_input_genes_to_matrix_gene_versions(
-            conn, session, matrix_id, raw_input_tablename
-        )
-        output = get_percentile_and_kiqr(
-            conn, session, matrix_id, raw_input_tablename, mapped_gene_ids
-        )
-        records = [dict(row) for row in output]
+        check_matrix_access(conn, token, matrix_id)
+
+        output = do_stats_on_input_df(conn, df, matrix_id)
+
+        records = output.to_dict(orient='records')
         usage_notices = [dict(row) for row in get_usage_notices(conn, matrix_id)]
         return db.jsonify({"result": {"usage_notices": usage_notices, "records": records}})
 
@@ -496,15 +495,8 @@ def gene_analysis_stats(matrix_id, analysis_id):
         if not analysis_id_found:
             abort(HTTPStatus.NOT_FOUND, 'rsem analysis not found')
 
-        raw_input_tablename = f'raw_input_{matrix_id}'
-        session = get_session_id()
-        put_rsem_analysis_into_own_table(conn, raw_input_tablename, analysis_id)
-        mapped_gene_ids = map_input_genes_to_matrix_gene_versions(
-            conn, session, matrix_id, raw_input_tablename
-        )
-        output = get_percentile_and_kiqr(
-            conn, session, matrix_id, raw_input_tablename, mapped_gene_ids
-        )
+        output = do_stats_on_input_analysis_id(conn, analysis_id, matrix_id)
+
         records = [dict(row) for row in output]
         usage_notices = [dict(row) for row in get_usage_notices(conn, matrix_id)]
         return db.jsonify({"result": {"usage_notices": usage_notices, "records": records}})
@@ -527,7 +519,7 @@ def gene_stats_single(body, matrix_id, gene_id):
         if not matrix_id_found:
             abort(HTTPStatus.NOT_FOUND, 'matrix id not found')
 
-        check_matrix_access(token, matrix_id)
+        check_matrix_access(conn, token, matrix_id)
 
         percentile = calculate_percentile_for_single_gene(
             conn, matrix_id, gene_id, body['expression_value']
@@ -556,45 +548,8 @@ def find_gene_id(matrix_id, gene_id):
 
     with db.Conn() as conn:
         verify_matrix_id(conn, matrix_id)
-
-        match_in_same_genome_reference = conn.execute(
-            text(
-                """
-        SELECT
-            DISTINCT gene_id
-        FROM
-            expression_matrices.expression_matrix_genes
-            JOIN gene_info.gene_model ON (
-                gene_info.gene_model.id = expression_matrices.expression_matrix_genes.gene_id
-            )
-        WHERE
-            matrix_id = :matrix_id
-            AND gene_info.gene_model.external_gene_id = :gene_id;
-        """
-            ),
-            matrix_id=matrix_id,
-            gene_id=gene_id,
-        ).fetchall()
-        if match_in_same_genome_reference:
-            return db.jsonify_result(match_in_same_genome_reference)
-
-        match_in_cross_reference = conn.execute(
-            text(
-                """
-        SELECT
-            DISTINCT gene_id
-        FROM
-            expression_matrices.expression_matrix_genes emg
-            JOIN gene_info.gene_cross_reference gcr ON (emg.gene_id = gcr.to_gene_id)
-            JOIN gene_info.gene_model gm ON (gcr.from_gene_id = gm.id)
-        WHERE
-            emg.matrix_id = :matrix_id
-            AND gm.external_gene_id = :gene_id;
-        """
-            ),
-            matrix_id=matrix_id,
-            gene_id=gene_id,
-        ).fetchall()
-        if match_in_cross_reference:
-            return db.jsonify_result(match_in_cross_reference)
-        return db.jsonify_result([])
+        session_id = get_session_id()
+        matching_genes = do_gene_map_for_single_gene(
+            conn=conn, session_id=session_id, matrix_id=matrix_id, gene_id=gene_id
+        )
+        return db.jsonify_result(matching_genes)
