@@ -6,6 +6,7 @@ from flask import abort
 from sqlalchemy import text
 from vardb_expression_api import db
 from vardb_schema.tables.expression_matrix_tables import ExpressionMatrices
+from vardb_schema.tables.gene_expression import RSEMGenes
 from vardb_schema.tables.metadata import KeycloakRole
 from vardb_schema.tools.load_tools import full_name
 import numpy as np
@@ -87,6 +88,45 @@ def put_gene_ids_and_expression_values_into_db(
 
         """
         )
+
+
+def put_rsem_analysis_into_own_table(
+    conn: sqlalchemy.engine.Connection,
+    temp_tablename: str,
+    analysis_id: str,
+    expression_data_table: str = full_name(RSEMGenes),
+) -> None:
+    """
+    Enters gene-id and tpm pairs into a table in the db in preparation
+    for percentile/kiqr calculations.
+
+    Args:
+        conn: the connection to the db
+        temp_tablename: the name to use for the gene-id/expression_value table
+        df: the df containing the data to input
+    """
+    conn.execute(
+        f"""
+    DROP TABLE IF EXISTS { temp_tablename } CASCADE;
+
+    CREATE temp TABLE { temp_tablename } (gene_id text, expression_value float);
+
+    """
+    )
+
+    conn.execute(
+        text(
+            f"""
+        insert into {temp_tablename} (gene_id, expression_value)
+        select distinct gene_id, tpm
+        from {expression_data_table}
+        where analysis_id = :analysis_id;
+        ;
+
+    """
+        ),
+        analysis_id=analysis_id,
+    )
 
 
 def verify_matrix_id(

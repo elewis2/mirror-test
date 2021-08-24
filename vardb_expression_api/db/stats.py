@@ -31,6 +31,7 @@ from vardb_schema.tables.expression_matrix_tables import (
     ExpressionMatrixQuartiles,
     ExpressionMatrixGenes,
 )
+from vardb_schema.tables.gene_expression import RSEMGenes
 from vardb_schema.tables.gene_models import GeneCrossReference, GeneModel
 from vardb_schema.tools.load_tools import full_name
 from .stats_sql import (
@@ -40,7 +41,7 @@ from .stats_sql import (
     CALCULATE_PERCENTILE_FOR_SINGLE_GENE,
 )
 from .gene_mapping_sql import CREATE_GENE_MAP, GET_GENEMAPPED_INPUT
-from .expression import put_gene_ids_and_expression_values_into_db
+from .expression import put_gene_ids_and_expression_values_into_db, put_rsem_analysis_into_own_table
 
 
 class VardbMicroError(Exception):
@@ -263,6 +264,51 @@ def do_stats_on_input_df(
     tablename_frag = ''.join(str(session_uuid).split('-'))
     raw_input_tablename = f'microsv_raw_input_{tablename_frag}'
     put_gene_ids_and_expression_values_into_db(conn, raw_input_tablename, df)
+    mapped_input_values = create_matrix_gene_to_input_gene_map(
+        conn, session_id, matrix_id, raw_input_tablename, matrix_genes, gene_model, gene_xref
+    )
+    output = get_percentile_and_kiqr(
+        conn, matrix_id, mapped_input_values, matrix_expvals, matrix_quartiles
+    )
+    return output
+
+
+def do_stats_on_input_analysis_id(
+    conn,
+    analysis_id,
+    matrix_id,
+    matrix_genes=full_name(ExpressionMatrixGenes),
+    gene_model=full_name(GeneModel),
+    gene_xref=full_name(GeneCrossReference),
+    matrix_expvals=full_name(ExpressionMatrixCoverageValues),
+    matrix_quartiles=full_name(ExpressionMatrixQuartiles),
+    rsem_data=full_name(RSEMGenes),
+):
+    """
+    For a provided rsem analysis_id, gets percentile and stats
+    information for this info compared to the provided matrix_id.
+
+    Args:
+        conn: the connection to the db
+        analysis_id: the id to look for in the rsem table
+        matrix_id: the id of the matrix of interest
+        rsem_data: the full name of the table containing rsem gene data
+        gene_model: the full name of the table containing gene model information
+        gene_xref: the full name of the table containing gene cross reference information
+        matrix_genes: the full name of the table containing the list of matrix gene ids
+        matrix_expvals: the full name of the table containing the list of matrix expression values
+        matrix_quartiles: the full name of the table containing the list of matrix quartiles
+
+    Returns:
+        dataframe
+    """
+    session_id = ''.join(str(uuid.uuid4()).split('-'))
+    session_uuid = uuid.uuid5(uuid.NAMESPACE_DNS, matrix_id + session_id)
+    tablename_frag = ''.join(str(session_uuid).split('-'))
+    raw_input_tablename = f'microsv_raw_input_{tablename_frag}'
+    put_rsem_analysis_into_own_table(
+        conn, raw_input_tablename, analysis_id, expression_data_table=rsem_data
+    )
     mapped_input_values = create_matrix_gene_to_input_gene_map(
         conn, session_id, matrix_id, raw_input_tablename, matrix_genes, gene_model, gene_xref
     )

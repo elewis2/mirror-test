@@ -75,8 +75,7 @@ CREATE_GENE_MAP = """
                 list_source
                 LEFT JOIN {gene_model} gigm
                 ON (list_source.self_external_gene_id=gigm.external_gene_id)
-
-            WHERE gene_id is not null and gigm.id is not null
+            WHERE gene_id is not null and gigm.id is not null and list_source.gene_id != gigm.id
         )
     SELECT DISTINCT
         raw_input_table.gene_id AS input_gene_id,
