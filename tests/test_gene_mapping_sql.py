@@ -1,0 +1,210 @@
+"""
+Tests the sql in gene_mapping_sql.py.
+ """
+import pytest
+from vardb_expression_api import db
+from sqlalchemy import text
+from vardb_expression_api.db.gene_mapping_sql import CREATE_GENE_MAP
+from vardb_schema.tools.connection_tools import get_session_id
+
+
+@pytest.fixture()
+def session_id():
+    s_id = get_session_id()
+    return f'genemap_test_{s_id}'
+
+
+@pytest.fixture()
+def matrix_genes(session_id):
+    return f'{session_id}_matrix_genes'
+
+
+@pytest.fixture()
+def gene_models(session_id):
+    return f'{session_id}_gene_models'
+
+
+@pytest.fixture()
+def gene_xref(session_id):
+    return f'{session_id}_gene_xref'
+
+
+@pytest.fixture()
+def genemap_conn(test_app, matrix_genes, gene_models, gene_xref):
+    with test_app.test_client() as client:
+        data = {
+            "username": "vardb2_testuser_vardb_only",
+            "password": "test",
+        }
+        # sets up the app context and initializes the db
+        result = client.post('token', json=data)
+
+        with db.Conn() as conn:
+
+            conn.execute(
+                f"""
+                create temp table {matrix_genes}
+                (matrix_id text, gene_id text);
+            """
+            )
+            conn.execute(
+                f"""
+                create temp table {gene_models}
+                (id text, external_gene_id text);
+            """
+            )
+            conn.execute(
+                f"""
+                create temp table {gene_xref}
+                (id text, to_gene_id text, from_gene_id text);
+            """
+            )
+
+            yield conn
+
+
+class TestGeneMapping:
+    def test_sql_runs_without_error(
+        self, session_id, genemap_conn, matrix_genes, gene_models, gene_xref
+    ):
+        test_id = 1
+        test_input_tablename = f'test{test_id}_data_{session_id}'
+        test_output_tablename = f'test{test_id}_output_{session_id}'
+        matrix_id = f'test{test_id}_matrix'
+
+        genemap_conn.execute(
+            f"""
+            create temp table {test_input_tablename} (gene_id text, expression_value float);
+            insert into {test_input_tablename} values ('A', 1.0), ('B', 2.0);
+            insert into {matrix_genes} values ('{matrix_id}', 'A');
+
+        """
+        )
+        genemap_conn.execute(
+            text(
+                CREATE_GENE_MAP.format(
+                    tablename=test_output_tablename,
+                    matrix_genes=matrix_genes,
+                    gene_model=gene_models,
+                    gene_xref=gene_xref,
+                    raw_input_table=test_input_tablename,
+                ),
+            ),
+            matrix_id=matrix_id,
+        )
+
+        output = genemap_conn.execute(f'select * from {test_output_tablename};').fetchall()
+        assert output[0].keys() == [
+            'input_gene_id',
+            'mapped_gene_id',
+            'unique_mapped_gene_id_pair',
+            'expression_value',
+        ]
+        matches = {item['input_gene_id']: item['mapped_gene_id'] for item in output}
+        assert matches['A'] == 'A'
+        assert matches['B'] == 'no mapped gene id found'
+
+    def test_finds_a_match_in_cross_reference(
+        self, session_id, genemap_conn, matrix_genes, gene_models, gene_xref
+    ):
+        test_id = 2
+        test_input_tablename = f'test{test_id}_data_{session_id}'
+        test_output_tablename = f'test{test_id}_output_{session_id}'
+        matrix_id = f'test{test_id}_matrix'
+
+        genemap_conn.execute(
+            f"""
+            create temp table {test_input_tablename} (gene_id text, expression_value float);
+            insert into {test_input_tablename} values ('A', 1.0), ('B', 2.0), ('C', 3.0);
+            insert into {matrix_genes} values ('{matrix_id}', 'A'), ('{matrix_id}', 'X');
+            insert into {gene_xref} values ('C,X', 'C', 'X');
+        """
+        )
+        genemap_conn.execute(
+            text(
+                CREATE_GENE_MAP.format(
+                    tablename=test_output_tablename,
+                    matrix_genes=matrix_genes,
+                    gene_model=gene_models,
+                    gene_xref=gene_xref,
+                    raw_input_table=test_input_tablename,
+                ),
+            ),
+            matrix_id=matrix_id,
+        )
+
+        output = genemap_conn.execute(f'select * from {test_output_tablename};').fetchall()
+        matches = {item['input_gene_id']: item['mapped_gene_id'] for item in output}
+        assert matches['A'] == 'A'
+        assert matches['B'] == 'no mapped gene id found'
+        assert matches['C'] == 'X'
+
+    def test_finds_a_match_with_the_same_external_gene_id(
+        self, session_id, genemap_conn, matrix_genes, gene_models, gene_xref
+    ):
+        test_id = 3
+        test_input_tablename = f'test{test_id}_data_{session_id}'
+        test_output_tablename = f'test{test_id}_output_{session_id}'
+        matrix_id = f'test{test_id}_matrix'
+        genemap_conn.execute(
+            f"""
+            create temp table {test_input_tablename} (gene_id text, expression_value float);
+            insert into {test_input_tablename} values ('A', 1.0), ('B', 2.0), ('C.2', 2.0);;
+            insert into {matrix_genes} values ('{matrix_id}', 'A'), ('{matrix_id}', 'C.1');
+            insert into {gene_models} values ('C.1', 'C'), ('C.2', 'C');
+
+        """
+        )
+        genemap_conn.execute(
+            text(
+                CREATE_GENE_MAP.format(
+                    tablename=test_output_tablename,
+                    matrix_genes=matrix_genes,
+                    gene_model=gene_models,
+                    gene_xref=gene_xref,
+                    raw_input_table=test_input_tablename,
+                ),
+            ),
+            matrix_id=matrix_id,
+        )
+
+        output = genemap_conn.execute(f'select * from {test_output_tablename};').fetchall()
+        matches = {item['input_gene_id']: item['mapped_gene_id'] for item in output}
+        assert matches['A'] == 'A'
+        assert matches['B'] == 'no mapped gene id found'
+        assert matches['C.2'] == 'C.1'
+
+    def test_finds_a_match_by_matching_an_external_gene_id(
+        self, session_id, genemap_conn, matrix_genes, gene_models, gene_xref
+    ):
+        test_id = 4
+        test_input_tablename = f'test{test_id}_data_{session_id}'
+        test_output_tablename = f'test{test_id}_output_{session_id}'
+        matrix_id = f'test{test_id}_matrix'
+        genemap_conn.execute(
+            f"""
+            create temp table {test_input_tablename} (gene_id text, expression_value float);
+            insert into {test_input_tablename} values ('A', 1.0), ('B', 2.0), ('C', 3.0);
+            insert into {matrix_genes} values ('{matrix_id}', 'A'), ('{matrix_id}', 'C.1');
+            insert into {gene_xref} values ('C,X', 'C', 'X.1');
+            insert into {gene_models} values ('C.1', 'C'), ('X.2', 'X');
+        """
+        )
+        genemap_conn.execute(
+            text(
+                CREATE_GENE_MAP.format(
+                    tablename=test_output_tablename,
+                    matrix_genes=matrix_genes,
+                    gene_model=gene_models,
+                    gene_xref=gene_xref,
+                    raw_input_table=test_input_tablename,
+                ),
+            ),
+            matrix_id=matrix_id,
+        )
+
+        output = genemap_conn.execute(f'select * from {test_output_tablename};').fetchall()
+        matches = {item['input_gene_id']: item['mapped_gene_id'] for item in output}
+        assert matches['A'] == 'A'
+        assert matches['B'] == 'no mapped gene id found'
+        assert matches['C'] == 'C.1'
