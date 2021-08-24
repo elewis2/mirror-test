@@ -9,7 +9,7 @@ from vardb_expression_api import db
 @pytest.fixture()
 def test_app():
     """
-    Provides a client with a connection to keycloak_dev and a db that could be empty.
+    Provides an app with a connection to keycloak_dev and a db that could be empty.
     To be used when running tests that will set up their own dummy data.
     """
     vdbe_api.app.config['TESTING'] = True
@@ -27,7 +27,7 @@ def test_app():
 
 @pytest.fixture(scope='session')
 def session_client():
-    """Provides access to the app for tests that expect pre-prepared db data."""
+    """Provides a client for tests that expect live db data."""
     vdbe_api.app.config['TESTING'] = True
     with vdbe_api.app.test_client() as client:
         data = {'username': os.environ['API_USER'], 'password': os.environ['API_PASS']}
