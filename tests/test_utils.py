@@ -1,23 +1,18 @@
-import os
-from http import HTTPStatus
-import configparser
+"""
+Tests utility functions from db/expression.py.
+ """
 import pytest
-import uuid
 import pandas as pd
-import vardb_expression_api.main as vdbe_api
 from vardb_expression_api import db
 import jwt
-from vardb_expression_api.routes.expression_data import get_permitted_projects
-from sqlalchemy import text
 
 from vardb_expression_api.db.expression import (
     put_gene_ids_and_expression_values_into_db,
     verify_matrix_id,
     check_matrix_access,
-    get_permitted_projects,
     get_usage_notices,
 )
-from vardb_schema.tools.connection_tools import get_connection, get_url, get_session_id
+from vardb_schema.tools.connection_tools import get_session_id
 
 
 @pytest.fixture()

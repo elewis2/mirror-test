@@ -1,35 +1,12 @@
-import os
-from http import HTTPStatus
-import configparser
-import pytest
-import uuid
-import pandas as pd
-import vardb_expression_api.main as vdbe_api
-from vardb_expression_api import db
-import jwt
-from vardb_expression_api.routes.expression_data import get_permitted_projects
-from sqlalchemy import text
-
-from vardb_expression_api.db.stats import do_stats_on_input_df
-from vardb_schema.tables.expression_matrix_tables import (
-    ExpressionMatrixQuartiles,
-    ExpressionMatrixCoverageValues,
-)
-from vardb_schema.tools.connection_tools import get_connection, get_url, get_session_id
-
 """
-# TODO: module docstring
-# TODO: update get_url args to match pr comments of other funcs
+Tests the funcs in db/stats.py.
  """
-
-# import datetime
-# import re
-# from argparse import Namespace
-# from typing import List
-
-# from sqlalchemy import Sequence, Table
-# from sqlalchemy.engine import Connection, create_engine
-# from sqlalchemy.engine.url import URL
+from http import HTTPStatus
+import pytest
+import pandas as pd
+from vardb_expression_api import db
+from vardb_expression_api.db.stats import do_stats_on_input_df
+from vardb_schema.tools.connection_tools import get_session_id
 
 
 @pytest.fixture()

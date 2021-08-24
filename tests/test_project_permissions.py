@@ -8,6 +8,9 @@ import jwt
 from vardb_expression_api.routes.expression_data import get_permitted_projects
 
 
+# TODO: replace these tests with tests on dummy data
+
+
 @pytest.fixture()
 def keycloak_dev_app():
     """

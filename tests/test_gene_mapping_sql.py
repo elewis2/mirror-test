@@ -1,31 +1,11 @@
-import os
-from http import HTTPStatus
-import configparser
+"""
+Tests the sql in gene_mapping_sql.py.
+ """
 import pytest
-import uuid
-import vardb_expression_api.main as vdbe_api
 from vardb_expression_api import db
-import jwt
-from vardb_expression_api.routes.expression_data import get_permitted_projects
 from sqlalchemy import text
 from vardb_expression_api.db.gene_mapping_sql import CREATE_GENE_MAP
-from vardb_schema.tables.gene_models import GeneModel, GeneCrossReference
-from vardb_schema.tables.expression_matrix_tables import ExpressionMatrixGenes
-from vardb_schema.tools.connection_tools import get_connection, get_url, get_session_id
-
-"""
-# TODO: module docstring
-# TODO: update get_url args to match pr comments of other funcs
- """
-
-# import datetime
-# import re
-# from argparse import Namespace
-# from typing import List
-
-# from sqlalchemy import Sequence, Table
-# from sqlalchemy.engine import Connection, create_engine
-# from sqlalchemy.engine.url import URL
+from vardb_schema.tools.connection_tools import get_session_id
 
 
 @pytest.fixture()
