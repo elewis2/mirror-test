@@ -46,7 +46,7 @@ TEST_JSON_INPUT = {
 
 
 # GENE_ID_NOT_EXPECTED_IN_COVERAGE is a real gene_id that is expected to be found in
-# vardb_schema's gene_models table but is not expected in the gene list for
+# vardb_schema's gene_models table but is not expected in the gene list for the test matrix
 
 
 @pytest.fixture(scope='session')
@@ -272,7 +272,7 @@ class TestFindGeneId:
     def test_no_match_runs_ok(self, client):
         result = client.get(f"/matrices/{TEST_MATRIX_ID}/gene-mapping/{FAKE_GENE_ID}")
         assert result.status_code == HTTPStatus.OK
-        assert result.get_json()['result'] == []
+        assert result.get_json()['result'] == [{'gene_id': 'no mapped gene id found'}]
 
     def test_matching_external_gene_id(self, client):
         result = client.get(f"/matrices/{TEST_MATRIX_ID}/gene-mapping/{SAMPLE_A_INPUT_NAME}")
