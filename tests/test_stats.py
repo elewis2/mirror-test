@@ -1,6 +1,10 @@
 """
 Tests the funcs in db/stats.py.
  """
+
+# TODO: add tests for analysis_id
+
+
 from http import HTTPStatus
 import pytest
 import pandas as pd
@@ -142,6 +146,25 @@ def prep_db(stats_conn, matrix_quartiles, matrix_expvals, gene_models, gene_xref
             """
     )
 
+    matrix_id = 'test_(matrix3)'
+    stats_conn.execute(
+        f"""
+                insert into {matrix_quartiles} values
+                    ('{matrix_id}', 'X', 1, 2, 3),
+                    ('{matrix_id}', 'Y', 1, 2, 3);
+                insert into {matrix_expvals} values
+                    ('{matrix_id}', 'X', 1),
+                    ('{matrix_id}', 'X', 2),
+                    ('{matrix_id}', 'X', 3),
+                    ('{matrix_id}', 'X', 4),
+                    ('{matrix_id}', 'X', 5),
+                    ('{matrix_id}', 'Y', 1),
+                    ('{matrix_id}', 'Y', 2),
+                    ('{matrix_id}', 'Y', 3);
+                insert into {matrix_genes} values ('{matrix_id}', 'X'), ('{matrix_id}', 'Y');
+            """
+    )
+
 
 class TestStatsE2E:
     def test_do_stats_on_empty_input_df(
@@ -223,7 +246,34 @@ class TestStatsE2E:
             '50.0',
         ]
 
-
-# TODO: add tests for analysis_id
-
-# TODO: add tests for matrix_id with special characters (eg parentheses)
+    def test_do_stats_on_input_df_with_matrix_id_with_parentheses(
+        self,
+        stats_conn,
+        prep_db,
+        matrix_expvals,
+        matrix_genes,
+        matrix_quartiles,
+        gene_models,
+        gene_xref,
+    ):
+        df = pd.DataFrame([['A', 1], ['B', 2], ['C', 3]], columns=['gene_id', 'expression_value'])
+        stats = do_stats_on_input_df(
+            df=df,
+            conn=stats_conn,
+            matrix_id='test_(matrix3)',
+            matrix_expvals=matrix_expvals,
+            matrix_genes=matrix_genes,
+            matrix_quartiles=matrix_quartiles,
+            gene_xref=gene_xref,
+            gene_model=gene_models,
+        )
+        assert stats.mapped_gene_id.tolist() == [
+            'no mapped gene id found',
+            'no mapped gene id found',
+            'X',
+        ]
+        assert [str(item) for item in stats.percentile.tolist()] == [
+            'nan',
+            'nan',
+            '50.0',
+        ]
