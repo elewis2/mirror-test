@@ -39,9 +39,14 @@ from .stats_sql import (
     CALCULATE_PERCENTILES,
     CALCULATE_KIQR_FOR_SINGLE_GENE,
     CALCULATE_PERCENTILE_FOR_SINGLE_GENE,
+    CALCULATE_SPEARMAN_CORRELATION,
 )
 from .gene_mapping_sql import CREATE_GENE_MAP, GET_GENEMAPPED_INPUT
-from .expression import put_gene_ids_and_expression_values_into_db, put_rsem_analysis_into_own_table
+from .expression import (
+    put_gene_ids_and_expression_values_into_db,
+    put_rsem_analysis_into_own_table,
+    put_rsem_analysis_subset_into_own_table,
+)
 
 
 class VardbMicroError(Exception):
@@ -416,3 +421,73 @@ def do_gene_map_for_single_gene(
     ).fetchall()
 
     return mapped_ids
+
+
+def get_gene_list_name(conn, matrix_id, analysis_id):
+    gene_list_name = 'adult_differentially_expressed_genes'
+
+    # if matrix_is_pediatric(matrix_id):
+    #    gene_list_name = 'peds_differentially_expressed_genes'
+    return gene_list_name
+
+
+def do_spearman_corr_on_input_analysis_id(
+    conn,
+    analysis_id,
+    matrix_id,
+    matrix_genes=full_name(ExpressionMatrixGenes),
+    gene_model=full_name(GeneModel),
+    gene_xref=full_name(GeneCrossReference),
+    matrix_expvals=full_name(ExpressionMatrixCoverageValues),
+    gene_list_table='gene_info.gene_list',
+    rsem_data=full_name(RSEMGenes),
+):
+    """
+
+    Args:
+        conn: the connection to the db
+        analysis_id: the id to look for in the rsem table
+        matrix_id: the id of the matrix of interest
+        rsem_data: the full name of the table containing rsem gene data
+        gene_model: the full name of the table containing gene model information
+        gene_xref: the full name of the table containing gene cross reference information
+        matrix_genes: the full name of the table containing the list of matrix gene ids
+        matrix_expvals: the full name of the table containing the list of matrix expression values
+        matrix_quartiles: the full name of the table containing the list of matrix quartiles
+
+    Returns:
+        dataframe
+    """
+
+    gene_list_name = get_gene_list_name(conn, matrix_id, analysis_id)
+    session_id = ''.join(str(uuid.uuid4()).split('-'))
+    session_uuid = uuid.uuid5(uuid.NAMESPACE_DNS, matrix_id + session_id)
+    tablename_frag = ''.join(str(session_uuid).split('-'))
+    raw_input_tablename = f'microsv_raw_input_{tablename_frag}'
+
+    put_rsem_analysis_subset_into_own_table(
+        conn,
+        temp_tablename=raw_input_tablename,
+        analysis_id=analysis_id,
+        expression_data_table=rsem_data,
+        gene_list_table=gene_list_table,
+        gene_list_name=gene_list_name,
+    )
+    mapped_input_values = create_matrix_gene_to_input_gene_map(
+        conn, session_id, matrix_id, raw_input_tablename, matrix_genes, gene_model, gene_xref
+    )
+    gene_list = conn.execute(
+        f"""
+        select * from {mapped_input_values};
+    """
+    ).fetchall()
+    output = conn.execute(
+        text(
+            CALCULATE_SPEARMAN_CORRELATION.format(
+                input_expvals=mapped_input_values, matrix_expvals=matrix_expvals
+            )
+        ),
+        matrix_id=matrix_id,
+    ).fetchall()
+
+    return {'output': output, 'gene_list': gene_list, 'gene_list_name': gene_list_name}

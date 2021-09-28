@@ -26,6 +26,7 @@ from vardb_expression_api.db.stats import (
     do_stats_on_input_analysis_id,
     CREATE_GENE_MAP,
     GET_GENEMAPPED_INPUT,
+    do_spearman_corr_on_input_analysis_id,
 )
 from vardb_schema.tables.expression_matrix_tables import (
     ExpressionMatrices,
@@ -553,3 +554,29 @@ def find_gene_id(matrix_id, gene_id):
             conn=conn, session_id=session_id, matrix_id=matrix_id, gene_id=gene_id
         )
         return db.jsonify_result(matching_genes)
+
+
+@blueprint.route('/<string:matrix_id>/spearman-correlation/<string:analysis_id>', methods=['GET'])
+def do_matrix_spearman_correlation(matrix_id, analysis_id):
+    """ """
+    token = validate_token(request)
+
+    with db.Conn() as conn:
+        verify_matrix_id(conn, matrix_id)
+        output = do_spearman_corr_on_input_analysis_id(
+            conn=conn, matrix_id=matrix_id, analysis_id=analysis_id
+        )
+        records = [dict(row) for row in output['output']]
+        gene_list = [dict(row) for row in output['gene_list']]
+        gene_list_name = output['gene_list_name']
+        usage_notices = [dict(row) for row in get_usage_notices(conn, matrix_id)]
+        return db.jsonify(
+            {
+                "result": {
+                    "usage_notices": usage_notices,
+                    "records": records,
+                    "gene_list": gene_list,
+                    "gene_list_name": gene_list_name,
+                }
+            }
+        )

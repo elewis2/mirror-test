@@ -117,3 +117,5 @@ GET_GENEMAPPED_INPUT = """
     FROM
         {genemapped_input};
         """
+
+
