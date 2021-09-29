@@ -102,7 +102,7 @@ CALCULATE_SPEARMAN_CORRELATION = """
             + count() over (
                 partition by analysis_id
                 order by matrix_expvals.expression_value
-                ))/2
+                ))::float/2.0
             as matrix_rank,
             input_rank,
             mapped_gene_id,
@@ -111,7 +111,7 @@ CALCULATE_SPEARMAN_CORRELATION = """
             SELECT
                 (rank() over (order by expression_value)
                     + count() over (order by expression_value)
-                )/2 as input_rank,
+                )::float/2.0 as input_rank,
                 mapped_gene_id
             FROM (
                 SELECT *
@@ -127,3 +127,39 @@ CALCULATE_SPEARMAN_CORRELATION = """
 
 
 """
+
+
+test = """
+    SELECT
+            (rank() over (
+                partition by analysis_id
+                order by matrix_expvals.expression_value
+                )
+            + count() over (
+                partition by analysis_id
+                order by matrix_expvals.expression_value
+                ))::float/2.0
+            as matrix_rank,
+
+            input_rank,
+            mapped_gene_id,
+            analysis_id
+        FROM (
+            SELECT
+                (rank() over (order by expression_value)
+                    + count() over (order by expression_value)
+                )::float/2.0 as input_rank,
+                mapped_gene_id
+            FROM (
+                SELECT *
+                FROM sc_mapped_input
+                WHERE unique_mapped_gene_id_pair is not null
+            ) mapped_input
+        ) input_ranks
+        JOIN expression_matrices.expression_matrix_coverage_values matrix_expvals
+        ON gene_id = mapped_gene_id
+        WHERE matrix_id = 'tcga_coad_v10_tpm'
+    ;
+
+
+    """
