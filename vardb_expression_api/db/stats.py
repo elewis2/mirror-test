@@ -435,6 +435,7 @@ def do_spearman_corr_on_input_analysis_id(
     conn,
     analysis_id,
     matrix_id,
+    gene_list_name=None,
     matrix_genes=full_name(ExpressionMatrixGenes),
     gene_model=full_name(GeneModel),
     gene_xref=full_name(GeneCrossReference),
@@ -458,8 +459,8 @@ def do_spearman_corr_on_input_analysis_id(
     Returns:
         dataframe
     """
-
-    gene_list_name = get_gene_list_name(conn, matrix_id, analysis_id)
+    if not gene_list_name:
+        gene_list_name = get_gene_list_name(conn, matrix_id, analysis_id)
     session_id = ''.join(str(uuid.uuid4()).split('-'))
     session_uuid = uuid.uuid5(uuid.NAMESPACE_DNS, matrix_id + session_id)
     tablename_frag = ''.join(str(session_uuid).split('-'))
@@ -478,7 +479,9 @@ def do_spearman_corr_on_input_analysis_id(
     )
     gene_list = conn.execute(
         f"""
-        select * from {mapped_input_values};
+        select input_gene_id as list_gene_id,
+        unique_mapped_gene_id_pair is not null as gene_used
+        from {mapped_input_values};
     """
     ).fetchall()
     output = conn.execute(
