@@ -426,8 +426,9 @@ def do_gene_map_for_single_gene(
 def get_gene_list_name(conn, matrix_id, analysis_id):
     gene_list_name = 'adult_differentially_expressed_genes'
 
-    # if matrix_is_pediatric(matrix_id):
-    #    gene_list_name = 'peds_differentially_expressed_genes'
+    pediatric_projects = ['target', 'profyle']
+    if any([proj in matrix_id for proj in pediatric_projects]):
+        return 'pediatric_differentially_expressed_genes'
     return gene_list_name
 
 
