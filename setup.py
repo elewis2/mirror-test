@@ -11,7 +11,7 @@ INSTALL_REQS = [
     'SQLAlchemy>=1.3.23,<1.4',
 ]
 
-TEST_REQS = ['pytest', 'pytest-cov', 'openpyxl']
+TEST_REQS = ['pytest', 'pytest-cov', 'openpyxl', 'scipy']
 
 DEPLOYMENT_REQS = ['twine', 'm2r', 'uwsgi']
 
@@ -19,7 +19,7 @@ DEVELOPMENT_REQS = ['flake8>=3.9.1', 'black>=21.4b0']
 
 setup(
     name='vardb_expression_api',
-    version='1.4.0',
+    version='1.5.0',
     maintainer='vardb',
     maintainer_email='vardb@bcgsc.ca',
     description='expression microservice',

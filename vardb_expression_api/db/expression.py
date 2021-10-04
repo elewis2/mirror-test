@@ -8,6 +8,7 @@ from vardb_expression_api import db
 from vardb_schema.tables.expression_matrix_tables import ExpressionMatrices
 from vardb_schema.tables.gene_expression import RSEMGenes
 from vardb_schema.tables.metadata import KeycloakRole
+from vardb_schema.tables.gene_models import GeneModel
 from vardb_schema.tools.load_tools import full_name
 import numpy as np
 import math
@@ -125,6 +126,51 @@ def put_rsem_analysis_into_own_table(
 
     """
         ),
+        analysis_id=analysis_id,
+    )
+
+
+def put_rsem_analysis_subset_into_own_table(
+    conn: sqlalchemy.engine.Connection,
+    temp_tablename: str,
+    analysis_id: str,
+    expression_data_table: str = full_name(RSEMGenes),
+    gene_models: str = full_name(GeneModel),
+    gene_list_table: str = 'gene_info.gene_list',
+    gene_list_name: str = 'adult_differentially_expressed_genes',
+) -> None:
+    """
+    Enters gene-id and tpm pairs into a table in the db in preparation
+    for percentile/kiqr calculations.
+
+    Args:
+        conn: the connection to the db
+        temp_tablename: the name to use for the gene-id/expression_value table
+        df: the df containing the data to input
+    """
+    conn.execute(
+        f"""
+    DROP TABLE IF EXISTS { temp_tablename } CASCADE;
+
+    CREATE temp TABLE { temp_tablename } (gene_id text, expression_value float);
+
+    """
+    )
+
+    conn.execute(
+        text(
+            f"""
+        insert into {temp_tablename} (gene_id, expression_value)
+        select distinct gigl.list_gene_id, tpm
+        from {expression_data_table} exp
+        join {gene_models} gigm on (gigm.id = exp.gene_id)
+        join {gene_list_table} gigl on (gigm.external_gene_id = gigl.list_gene_id)
+        where analysis_id = :analysis_id
+        and list_name = :list_name;
+        ;
+    """
+        ),
+        list_name=gene_list_name,
         analysis_id=analysis_id,
     )
 
