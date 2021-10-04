@@ -89,3 +89,41 @@ CALCULATE_PERCENTILE_FOR_SINGLE_GENE = """
                 matrix_id = :matrix_id
                 AND gene_id = :gene_id;
     """
+
+
+CALCULATE_SPEARMAN_CORRELATION = """
+    SELECT analysis_id, corr(matrix_rank, input_rank)  as sc
+    FROM (
+        SELECT
+            (rank() over (
+                partition by analysis_id
+                order by matrix_expvals.expression_value
+                )
+            + count() over (
+                partition by analysis_id
+                order by matrix_expvals.expression_value
+                ))::float/2.0
+            as matrix_rank,
+            input_rank,
+            mapped_gene_id,
+            analysis_id
+        FROM (
+            SELECT
+                (rank() over (order by expression_value)
+                    + count() over (order by expression_value)
+                )::float/2.0 as input_rank,
+                mapped_gene_id
+            FROM (
+                SELECT *
+                FROM {input_expvals}
+                WHERE unique_mapped_gene_id_pair is not null
+            ) mapped_input
+        ) input_ranks
+        JOIN {matrix_expvals} matrix_expvals
+        ON gene_id = mapped_gene_id
+        WHERE matrix_id = :matrix_id
+    ) input
+    GROUP BY analysis_id;
+
+
+"""

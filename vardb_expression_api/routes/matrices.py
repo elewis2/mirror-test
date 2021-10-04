@@ -26,6 +26,7 @@ from vardb_expression_api.db.stats import (
     do_stats_on_input_analysis_id,
     CREATE_GENE_MAP,
     GET_GENEMAPPED_INPUT,
+    do_spearman_corr_on_input_analysis_id,
 )
 from vardb_schema.tables.expression_matrix_tables import (
     ExpressionMatrices,
@@ -183,6 +184,29 @@ class StatsVerboseFromAnalysisSchema(StatsSchema):
 class StatsVerboseFromAnalysisListSchema(Schema):
     usage_notices = fields.List(fields.String)
     records = fields.List(fields.Nested(StatsVerboseFromAnalysisSchema()))
+
+
+class InputGeneListSchema(Schema):
+    gene_list_name = fields.String(description='the name of the gene list to use', optional=True)
+
+
+class SpearmanSchema(Schema):
+    analysis_id = fields.String(
+        description='the id of the analysis that the input analysis is compared to'
+    )
+    sc = fields.Float(description='the spearman correlation')
+
+
+class SpearmanGeneListSchema(Schema):
+    list_gene_id = fields.String(description='the id of the gene as it appears in the gene list')
+    gene_used = fields.Bool(description='true if the gene was used in the calculations')
+
+
+class SpearmanListSchema(Schema):
+    usage_notices = fields.List(fields.String)
+    gene_list_name = fields.String(description='the name of the gene list used')
+    records = fields.List(fields.Nested(SpearmanSchema()))
+    gene_list = fields.List(fields.Nested(SpearmanGeneListSchema()))
 
 
 def result_schema(schema, many=True):
@@ -553,3 +577,35 @@ def find_gene_id(matrix_id, gene_id):
             conn=conn, session_id=session_id, matrix_id=matrix_id, gene_id=gene_id
         )
         return db.jsonify_result(matching_genes)
+
+
+@blueprint.route('/<string:matrix_id>/spearman-correlation/<string:analysis_id>', methods=['GET'])
+@blueprint.arguments(InputGeneListSchema)
+@blueprint.response(result_schema(SpearmanListSchema, many=False))
+def do_matrix_spearman_correlation(body, matrix_id, analysis_id):
+    """ """
+    token = validate_token(request)
+
+    gene_list_name = None
+    if 'gene_list_name' in body:
+        gene_list_name = body['gene_list_name']
+
+    with db.Conn() as conn:
+        verify_matrix_id(conn, matrix_id)
+        output = do_spearman_corr_on_input_analysis_id(
+            conn=conn, matrix_id=matrix_id, analysis_id=analysis_id, gene_list_name=gene_list_name
+        )
+        records = [dict(row) for row in output['output']]
+        gene_list = [dict(row) for row in output['gene_list']]
+        gene_list_name = output['gene_list_name']
+        usage_notices = [dict(row) for row in get_usage_notices(conn, matrix_id)]
+        return db.jsonify(
+            {
+                "result": {
+                    "usage_notices": usage_notices,
+                    "records": records,
+                    "gene_list": gene_list,
+                    "gene_list_name": gene_list_name,
+                }
+            }
+        )

@@ -11,7 +11,7 @@ INSTALL_REQS = [
     'SQLAlchemy>=1.3.23,<1.4',
 ]
 
-TEST_REQS = ['pytest', 'pytest-cov', 'openpyxl']
+TEST_REQS = ['pytest', 'pytest-cov', 'openpyxl', 'scipy']
 
 DEPLOYMENT_REQS = ['twine', 'm2r', 'uwsgi']
 
