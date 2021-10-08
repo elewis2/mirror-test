@@ -97,6 +97,9 @@ class QCValuesSchema(Schema):
     first_quartile_percentile = fields.Float()
     median_percentile = fields.Float()
     third_quartile_percentile = fields.Float()
+    first_quartile_zscore = fields.Float()
+    median_zscore = fields.Float()
+    third_quartile_zscore = fields.Float()
 
 
 class QCValuesListSchema(Schema):
@@ -364,6 +367,9 @@ def get_qc_values_for_matrix(matrix_id, cohort_id):
                     'first_quartile_percentile',
                     'median_percentile',
                     'third_quartile_percentile',
+                    'first_quartile_zscore',
+                    'median_zscore',
+                    'third_quartile_zscore',
                 ]
             ]
             records = json.loads(df.to_json(orient='records'))
