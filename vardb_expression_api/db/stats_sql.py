@@ -4,6 +4,30 @@ SQL is separated out so that it's easily testable.
 
  """
 
+CALCULATE_ZSCORES = """
+    SELECT
+        {input_expvals}.unique_mapped_gene_id_pair,
+        CASE WHEN genefuncs.expression_value_stddev != 0 THEN (
+            (
+                {input_expvals}.expression_value :: float - genefuncs.expression_value_avg
+            ) / genefuncs.expression_value_stddev
+        ) ELSE NULL END AS zscore
+    FROM
+        {input_expvals},
+        (SELECT
+            gene_id,
+            expression_value_avg,
+            expression_value_stddev
+        FROM
+            {matrix_genefuncs}
+        WHERE
+            matrix_id = :matrix_id
+        ) as genefuncs
+    WHERE
+        {input_expvals}.mapped_gene_id = quartiles.gene_id;
+
+    """
+
 
 CALCULATE_KIQRS = """
     SELECT
@@ -60,6 +84,19 @@ CALCULATE_PERCENTILES = """
             unique_mapped_gene_id_pair
         ) AS comparison_counts;
         """
+
+CALCULATE_ZSCORE_FOR_SINGLE_GENE = """
+        SELECT
+            CASE
+                WHEN expression_value_q3 = expression_value_q1 THEN NULL
+                ELSE (:input_expression_value - expression_value_avg) /expression_value_stddev
+            END AS kiqr
+        FROM
+            {matrix_genefuncs}
+        WHERE
+            matrix_id = :matrix_id
+            AND gene_id = :gene_id;
+"""
 
 
 CALCULATE_KIQR_FOR_SINGLE_GENE = """

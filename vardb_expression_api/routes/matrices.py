@@ -347,31 +347,29 @@ def get_qc_values_for_matrix(matrix_id, cohort_id):
         usage_notices = [dict(row) for row in get_usage_notices(conn, matrix_id)]
         records = conn.execute(stmt, m_id=matrix_id, cohort_id=cohort_id).fetchall()
         if records:
-            df = pd.DataFrame(records, columns=records[0].keys())
-            df = (
-                df.pivot(
-                    index=['cohort_gene_id', 'matrix_gene_id'],
-                    columns=['qc_type'],
-                    values=['qc_value'],
-                )
-                .droplevel(0, axis=1)
-                .reset_index()
-            )
-            df = df[
-                [
-                    'matrix_gene_id',
-                    'cohort_gene_id',
-                    'first_quartile_kiqr',
-                    'median_kiqr',
-                    'third_quartile_kiqr',
-                    'first_quartile_percentile',
-                    'median_percentile',
-                    'third_quartile_percentile',
-                    'first_quartile_zscore',
-                    'median_zscore',
-                    'third_quartile_zscore',
-                ]
-            ]
+            orig_df = pd.DataFrame(records, columns=records[0].keys())
+            df = orig_df[['matrix_gene_id', 'cohort_gene_id']].copy()
+            df = df.drop_duplicates(inplace=True)
+            for qc_type in [
+                'first_quartile_kiqr',
+                'median_kiqr',
+                'third_quartile_kiqr',
+                'first_quartile_percentile',
+                'median_percentile',
+                'third_quartile_percentile',
+                'first_quartile_zscore',
+                'median_zscore',
+                'third_quartile_zscore',
+                'other',
+            ]:
+                qc_type_df = orig_df[orig_df['qc_type'] == qc_type]
+                if qc_type_df.shape[0] == 0:
+                    df[qc_type] = None
+                else:
+                    qc_type_df = qc_type_df.rename(columns={'qc_value': qc_type})
+                    qc_type_df = qc_type_df.drop('qc_type', axis=1)
+                    df = df.merge(qc_type_df, how='left', on=['matrix_gene_id', 'cohort_gene_id'])
+
             records = json.loads(df.to_json(orient='records'))
         else:
             records = []
