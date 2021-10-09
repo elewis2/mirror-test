@@ -313,6 +313,23 @@ class TestGetAllStats:
         assert df[df.mapped_gene_id == 'D'].iloc[0].zscore == -0.2
 
 
+# be aware that the spearman correlation tests
+# use the order of the elements of these arrays.
+# changing the order of the elements will make the tests fail
+
+SPEARMAN_INPUT_EXPVALS = [5.6, 7.5, 4.5, 7.1, 6.1, 6.4, 5.8, 8.0, 7.6, 6.1]
+
+SPEARMAN_ANALYSIS_1_EXPVALS = [6.6, 7.0, 4.0, 6.0, 6.5, 5.6, 5.9, 7.7, 6.7, 6.3, 6.2, 5.2]
+SPEARMAN_ANALYSIS_2_EXPVALS = [2, 8, 1, 7, 4.5, 6, 3, 10, 9, 4.5, 11, 12]
+SPEARMAN_ANALYSIS_3_EXPVALS = [6.0, 5.6, 7.7, 6.6, 6.3, 7.0, 6.7, 4.0, 5.9, 6.5, 6.2, 5.2]
+
+SPEARMAN_ANALYSIS_DATA = {
+    'analysis_1': SPEARMAN_ANALYSIS_1_EXPVALS,
+    'analysis_2': SPEARMAN_ANALYSIS_2_EXPVALS,
+    'analysis_3': SPEARMAN_ANALYSIS_3_EXPVALS,
+}
+
+
 @pytest.fixture()
 def spearman_calcs_df(session_id, stats_conn, matrix_expvals):
     test_id = 'sc'
@@ -326,57 +343,26 @@ def spearman_calcs_df(session_id, stats_conn, matrix_expvals):
             mapped_gene_id text,
             expression_value float
             );
+            """
+    )
+
+    for val in range(0, len(SPEARMAN_INPUT_EXPVALS)):
+        stats_conn.execute(
+            f"""
         insert into {input_expvals} (unique_mapped_gene_id_pair, mapped_gene_id, expression_value)
             values
-            ('A,A', 'A', 5.6),
-            ('B,B', 'B', 7.5),
-            ('C,C', 'C', 4.5),
-            ('D,D', 'D', 7.1),
-            ('E,E', 'E', 6.1),
-            ('F,F', 'F', 6.4),
-            ('G,G', 'G', 5.8),
-            ('H,H', 'H', 8.0),
-            ('I,I', 'I', 7.6),
-            ('J,J', 'J', 6.1);
-        insert into {matrix_expvals} (matrix_id, gene_id, expression_value, analysis_id) values
-            ('{matrix_id}', 'A', 6.6, 'analysis_1'),
-            ('{matrix_id}', 'B', 7.0, 'analysis_1'),
-            ('{matrix_id}', 'C', 4.0, 'analysis_1'),
-            ('{matrix_id}', 'D', 6.0, 'analysis_1'),
-            ('{matrix_id}', 'E', 6.5, 'analysis_1'),
-            ('{matrix_id}', 'F', 5.6, 'analysis_1'),
-            ('{matrix_id}', 'G', 5.9, 'analysis_1'),
-            ('{matrix_id}', 'H', 7.7, 'analysis_1'),
-            ('{matrix_id}', 'I', 6.7, 'analysis_1'),
-            ('{matrix_id}', 'J', 6.3, 'analysis_1'),
-            ('{matrix_id}', 'K', 6.2, 'analysis_1'),
-            ('{matrix_id}', 'L', 5.2, 'analysis_1'),
-            ('{matrix_id}', 'A', 2, 'analysis_2'),
-            ('{matrix_id}', 'B', 8, 'analysis_2'),
-            ('{matrix_id}', 'C', 1, 'analysis_2'),
-            ('{matrix_id}', 'D', 7, 'analysis_2'),
-            ('{matrix_id}', 'E', 4.5, 'analysis_2'),
-            ('{matrix_id}', 'F', 6, 'analysis_2'),
-            ('{matrix_id}', 'G', 3, 'analysis_2'),
-            ('{matrix_id}', 'H', 10, 'analysis_2'),
-            ('{matrix_id}', 'I', 9, 'analysis_2'),
-            ('{matrix_id}', 'J', 4.5, 'analysis_2'),
-            ('{matrix_id}', 'K', 11, 'analysis_2'),
-            ('{matrix_id}', 'L', 12, 'analysis_2'),
-            ('{matrix_id}', 'A', 6.0, 'analysis_3'),
-            ('{matrix_id}', 'B', 5.6, 'analysis_3'),
-            ('{matrix_id}', 'C', 7.7, 'analysis_3'),
-            ('{matrix_id}', 'D', 6.6, 'analysis_3'),
-            ('{matrix_id}', 'E', 6.3, 'analysis_3'),
-            ('{matrix_id}', 'F', 7.0, 'analysis_3'),
-            ('{matrix_id}', 'G', 6.7, 'analysis_3'),
-            ('{matrix_id}', 'H', 4.0, 'analysis_3'),
-            ('{matrix_id}', 'I', 5.9, 'analysis_3'),
-            ('{matrix_id}', 'J', 6.5, 'analysis_3'),
-            ('{matrix_id}', 'K', 6.2, 'analysis_3'),
-            ('{matrix_id}', 'L', 5.2, 'analysis_3');
-    """
-    )
+            ('gene_{val},gene_{val}','gene_{val}', {SPEARMAN_INPUT_EXPVALS[val]});
+        """
+        )
+    for analysis_id in SPEARMAN_ANALYSIS_DATA.keys():
+        analysis = SPEARMAN_ANALYSIS_DATA[analysis_id]
+        for val in range(0, len(analysis)):
+            stats_conn.execute(
+                f"""
+            insert into {matrix_expvals} (matrix_id, gene_id, expression_value, analysis_id) values
+                ('{matrix_id}', 'gene_{val}', {analysis[val]}, '{analysis_id}');
+                """
+            )
     results = stats_conn.execute(
         text(
             CALCULATE_SPEARMAN_CORRELATION.format(
@@ -404,8 +390,10 @@ class TestSpearmanSql:
         SpearmanrResult(correlation=0.6686960980480711, pvalue=0.034509541651785346)
         (genes 'K' and 'L' are expected not to be used in the calculation)
         """
-        x = [5.6, 7.5, 4.5, 7.1, 6.1, 6.4, 5.8, 8.0, 7.6, 6.1]
-        y = [6.6, 7.0, 4.0, 6.0, 6.5, 5.6, 5.9, 7.7, 6.7, 6.3]
+        x = SPEARMAN_INPUT_EXPVALS
+        y = SPEARMAN_ANALYSIS_1_EXPVALS[0:10]
+        # use [0:10] because there are only ten values in SPEARMAN_INPUT_EXPVALS,
+        # and we expect the extra values in the analysis to be ignored
         expected = round(spearmanr(x, y).correlation, 2)
         assert expected == 0.67
         df = spearman_calcs_df
@@ -421,8 +409,8 @@ class TestSpearmanSql:
         SpearmanrResult(correlation=1.0, pvalue=0.0)
         (genes 'K' and 'L' are expected not to be used in the calculation)
         """
-        x = [5.6, 7.5, 4.5, 7.1, 6.1, 6.4, 5.8, 8.0, 7.6, 6.1]
-        y = [2, 8, 1, 7, 4.5, 6, 3, 10, 9, 4.5]  # same rank order as x
+        x = SPEARMAN_INPUT_EXPVALS
+        y = SPEARMAN_ANALYSIS_2_EXPVALS[0:10]  # different numbers but same rank order as x
         expected = round(spearmanr(x, y).correlation, 2)
         assert expected == 1
         df = spearman_calcs_df
@@ -438,19 +426,8 @@ class TestSpearmanSql:
         SpearmanrResult(correlation=-0.6686960980480711, pvalue=0.034509541651785346)
         (genes 'K' and 'L' are expected not to be used in the calculation)
         """
-        x = [5.6, 7.5, 4.5, 7.1, 6.1, 6.4, 5.8, 8.0, 7.6, 6.1]
-        y = [
-            6.0,
-            5.6,
-            7.7,
-            6.6,
-            6.3,
-            7.0,
-            6.7,
-            4.0,
-            5.9,
-            6.5,
-        ]  # analysis_1's values with rank inverted
+        x = SPEARMAN_INPUT_EXPVALS
+        y = SPEARMAN_ANALYSIS_3_EXPVALS[0:10]  # analysis_1's values with rank inverted
         expected = round(spearmanr(x, y).correlation, 2)
         assert expected == -0.67
         df = spearman_calcs_df
