@@ -87,6 +87,7 @@ def calculate_kiqrs(
     if keys != ['unique_mapped_gene_id_pair', 'kiqr']:
         raise VardbMicroError('unexpected column names in sql results')
     results = result_proxy.fetchall()
+
     return pd.DataFrame(results, columns=keys)
 
 
