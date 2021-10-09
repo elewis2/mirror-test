@@ -79,7 +79,6 @@ def calculate_kiqrs(
     Raises:
         VardbMicroError if the sql results have unexpected columns
     """
-
     result_proxy = conn.execute(
         text(CALCULATE_KIQRS.format(input_expvals=input_vals, matrix_quartiles=matrix_quartiles)),
         matrix_id=matrix_id,
@@ -127,7 +126,7 @@ def calculate_percentiles(
     return pd.DataFrame(results, columns=keys)
 
 
-def calculate_kiqrs(
+def calculate_zscores(
     conn: sqlalchemy.engine.Connection,
     input_vals: str,
     matrix_id: str,
@@ -152,11 +151,11 @@ def calculate_kiqrs(
     """
 
     result_proxy = conn.execute(
-        text(CALCULATE_KIQRS.format(input_expvals=input_vals, matrix_genefuncs=matrix_genefuncs)),
+        text(CALCULATE_ZSCORES.format(input_expvals=input_vals, matrix_genefuncs=matrix_genefuncs)),
         matrix_id=matrix_id,
     )
     keys = result_proxy.keys()
-    if keys != ['unique_mapped_gene_id_pair', 'kiqr']:
+    if keys != ['unique_mapped_gene_id_pair', 'zscore']:
         raise VardbMicroError('unexpected column names in sql results')
     results = result_proxy.fetchall()
     return pd.DataFrame(results, columns=keys)
@@ -221,6 +220,7 @@ def get_all_stats(
     zscores = calculate_zscores(
         conn=conn, input_vals=input_vals, matrix_id=matrix_id, matrix_genefuncs=matrix_genefuncs
     )
+
     df = df.merge(zscores, how='left', on='unique_mapped_gene_id_pair')
 
     return df
@@ -333,8 +333,8 @@ def do_stats_on_input_analysis_id(
     gene_xref=full_name(GeneCrossReference),
     matrix_expvals=full_name(ExpressionMatrixCoverageValues),
     matrix_quartiles=full_name(ExpressionMatrixQuartiles),
-    matrix_genefuncs=full_name(ExpressionMatrixGeneFunctions),
     rsem_data=full_name(RSEMGenes),
+    matrix_genefuncs=full_name(ExpressionMatrixGeneFunctions),
 ):
     """
     For a provided rsem analysis_id, gets percentile and stats
@@ -433,6 +433,35 @@ def calculate_kiqr_for_single_gene(
         gene_id=gene_id,
     ).fetchall()
     return kiqr[0]['kiqr']
+
+
+def calculate_zscore_for_single_gene(
+    conn: sqlalchemy.engine.Connection,
+    matrix_id: str,
+    gene_id: str,
+    expression_value: float,
+    matrix_genefuncs: str = full_name(ExpressionMatrixGeneFunctions),
+) -> Optional[float]:
+    """
+    Gets the zscore for an expression_value value for a single gene in the given matrix.
+
+    Args:
+        conn: the connection to the db
+        matrix_id: the id of the matrix to check
+        gene_id: the id of the gene to check
+        expression_value: the input expression_value
+        matrix_funcs: the full name of the table containing the matrix gene function values
+
+    Returns:
+        the zscore for the input expression_value
+    """
+    zscore = conn.execute(
+        text(CALCULATE_ZSCORE_FOR_SINGLE_GENE.format(matrix_genefuncs=matrix_genefuncs)),
+        input_expression_value=expression_value,
+        matrix_id=matrix_id,
+        gene_id=gene_id,
+    ).fetchall()
+    return zscore[0]['zscore']
 
 
 def do_gene_map_for_single_gene(

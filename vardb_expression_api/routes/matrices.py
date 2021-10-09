@@ -21,6 +21,7 @@ from vardb_expression_api.db.expression import (
 from vardb_expression_api.db.stats import (
     calculate_kiqr_for_single_gene,
     calculate_percentile_for_single_gene,
+    calculate_zscore_for_single_gene,
     do_stats_on_input_df,
     do_gene_map_for_single_gene,
     do_stats_on_input_analysis_id,
@@ -143,10 +144,13 @@ class InputRpkmGeneListSchema(Schema):
 
 class StatsSchema(Schema):
     percentile = fields.Float(
-        description='The percentile of the input RPKM as compared to the values in the matrix'
+        description='The percentile of the input expression value as compared to the values in the matrix'
     )
     kiqr = fields.Float(
-        description='The kth interquartile range of the input RPKM as compared to the distribution in the matrix'
+        description='The kth interquartile range of the input expression value as compared to the distribution in the matrix'
+    )
+    zscore = fields.Float(
+        description='The zscore of the input expression value as compared to the values in the matrix'
     )
 
 
@@ -553,7 +557,10 @@ def gene_stats_single(body, matrix_id, gene_id):
             conn, matrix_id, gene_id, body['expression_value']
         )
         kiqr = calculate_kiqr_for_single_gene(conn, matrix_id, gene_id, body['expression_value'])
-        records = [{"percentile": percentile, "kiqr": kiqr}]
+        zscore = calculate_zscore_for_single_gene(
+            conn, matrix_id, gene_id, body['expression_value']
+        )
+        records = [{"percentile": percentile, "kiqr": kiqr, "zscore": zscore}]
         usage_notices = [dict(row) for row in get_usage_notices(conn, matrix_id)]
         return db.jsonify({"result": {"usage_notices": usage_notices, "records": records}})
 

@@ -24,7 +24,7 @@ CALCULATE_ZSCORES = """
             matrix_id = :matrix_id
         ) as genefuncs
     WHERE
-        {input_expvals}.mapped_gene_id = quartiles.gene_id;
+        {input_expvals}.mapped_gene_id = genefuncs.gene_id;
 
     """
 
@@ -88,9 +88,9 @@ CALCULATE_PERCENTILES = """
 CALCULATE_ZSCORE_FOR_SINGLE_GENE = """
         SELECT
             CASE
-                WHEN expression_value_q3 = expression_value_q1 THEN NULL
+                WHEN expression_value_stddev = 0 THEN NULL
                 ELSE (:input_expression_value - expression_value_avg) /expression_value_stddev
-            END AS kiqr
+            END AS zscore
         FROM
             {matrix_genefuncs}
         WHERE

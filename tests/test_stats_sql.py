@@ -9,9 +9,10 @@ from vardb_expression_api import db
 from vardb_expression_api.db.stats_sql import (
     CALCULATE_KIQRS,
     CALCULATE_PERCENTILES,
+    CALCULATE_ZSCORES,
     CALCULATE_SPEARMAN_CORRELATION,
 )
-from vardb_expression_api.db.stats import get_percentile_and_kiqr
+from vardb_expression_api.db.stats import get_all_stats
 from vardb_schema.tools.connection_tools import get_session_id
 
 
@@ -32,7 +33,12 @@ def matrix_quartiles(session_id):
 
 
 @pytest.fixture()
-def stats_conn(test_app, matrix_expvals, matrix_quartiles):
+def matrix_genefuncs(session_id):
+    return f'{session_id}_matrix_genefuncs'
+
+
+@pytest.fixture()
+def stats_conn(test_app, matrix_expvals, matrix_quartiles, matrix_genefuncs):
     with test_app.test_client() as client:
         data = {
             "username": "vardb2_testuser_vardb_only",
@@ -63,6 +69,17 @@ def stats_conn(test_app, matrix_expvals, matrix_quartiles):
                     expression_value_q1 float,
                     expression_value_q2 float,
                     expression_value_q3 float
+                );
+            """
+            )
+            conn.execute(
+                f"""
+                create temp table {matrix_genefuncs}
+                (
+                    matrix_id text,
+                    gene_id text,
+                    expression_value_avg float,
+                    expression_value_stddev float
                 );
             """
             )
@@ -99,6 +116,40 @@ class TestKiqrSql:
         assert len(results) > 0
         df = pd.DataFrame(results, columns=results[0].keys())
         assert [col for col in df.columns] == ['unique_mapped_gene_id_pair', 'kiqr']
+
+
+class TestZScoreSql:
+    def test_sql_runs_without_error(self, session_id, stats_conn, matrix_genefuncs):
+        test_id = 1
+        input_expvals = f'test{test_id}_data_{session_id}'
+        matrix_id = f'test{test_id}_matrix'
+
+        stats_conn.execute(
+            f"""
+            create temp table {input_expvals} (
+                unique_mapped_gene_id_pair text,
+                mapped_gene_id text,
+                expression_value float
+                );
+            insert into {input_expvals} values ('A,A','A', 1.0), ('B,B1', 'B',2.0 ), ('C,C','C', 3.0);
+            insert into {matrix_genefuncs} values ('{matrix_id}', 'A', 1, 2),('{matrix_id}', 'B', 2, 3);
+
+        """
+        )
+        results = stats_conn.execute(
+            text(
+                CALCULATE_ZSCORES.format(
+                    input_expvals=input_expvals, matrix_genefuncs=matrix_genefuncs
+                )
+            ),
+            matrix_id=matrix_id,
+        ).fetchall()
+        import pdb
+
+        pdb.set_trace()
+        assert len(results) > 0
+        df = pd.DataFrame(results, columns=results[0].keys())
+        assert [col for col in df.columns] == ['unique_mapped_gene_id_pair', 'zscore']
 
 
 class TestPercentileSql:
@@ -143,8 +194,10 @@ class TestPercentileSql:
         assert [col for col in df.columns] == ['unique_mapped_gene_id_pair', 'percentile']
 
 
-class TestGetPercentileAndKiqr:
-    def test_sql_runs_without_error(self, session_id, stats_conn, matrix_quartiles, matrix_expvals):
+class TestGetAllStats:
+    def test_sql_runs_without_error(
+        self, session_id, stats_conn, matrix_quartiles, matrix_expvals, matrix_genefuncs
+    ):
         test_id = 1
         matrix_id = f'test{test_id}_matrix'
         input_expvals = f'test{test_id}_inputs_{session_id}'
@@ -175,14 +228,18 @@ class TestGetPercentileAndKiqr:
                 ('{matrix_id}', 'C', 3),
                 ('{matrix_id}', 'C', 2),
                 ('{matrix_id}', 'C', 1);
+            insert into {matrix_genefuncs} values
+                ('{matrix_id}', 'A', 3, 2),
+                ('{matrix_id}', 'B', 2, 1);
         """
         )
-        results = get_percentile_and_kiqr(
+        results = get_all_stats(
             conn=stats_conn,
             matrix_id=matrix_id,
             input_vals=input_expvals,
             matrix_expvals=matrix_expvals,
             matrix_quartiles=matrix_quartiles,
+            matrix_genefuncs=matrix_genefuncs,
         )
         assert not results.empty
         assert [col for col in results.columns] == [
@@ -192,6 +249,7 @@ class TestGetPercentileAndKiqr:
             'expression_value',
             'kiqr',
             'percentile',
+            'zscore',
         ]
 
 
