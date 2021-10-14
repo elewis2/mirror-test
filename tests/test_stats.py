@@ -48,8 +48,20 @@ def stored_expvals(session_id):
 
 
 @pytest.fixture()
+def matrix_genefuncs(session_id):
+    return f'{session_id}_matrix_genefuncs'
+
+
+@pytest.fixture()
 def stats_conn(
-    test_app, matrix_genes, gene_models, gene_xref, matrix_expvals, matrix_quartiles, stored_expvals
+    test_app,
+    matrix_genes,
+    gene_models,
+    gene_xref,
+    matrix_expvals,
+    matrix_quartiles,
+    stored_expvals,
+    matrix_genefuncs,
 ):
     with test_app.test_client() as client:
         data = {
@@ -90,6 +102,14 @@ def stats_conn(
 
                 create temp table {stored_expvals}
                 (analysis_id text, gene_id text, tpm float);
+
+                create temp table {matrix_genefuncs}
+                (
+                    matrix_id text,
+                    gene_id text,
+                    expression_value_avg float,
+                    expression_value_stddev float
+                );
             """
             )
             yield conn
@@ -104,6 +124,7 @@ def prep_db(
     gene_xref,
     matrix_genes,
     stored_expvals,
+    matrix_genefuncs,
 ):
 
     # prep gene records
@@ -124,6 +145,10 @@ def prep_db(
                     ('{matrix_id}', 'A', 10, 20, 30),
                     ('{matrix_id}', 'B', 10, 20, 30),
                     ('{matrix_id}', 'C', 10, 20, 30);
+                insert into {matrix_genefuncs} values
+                    ('{matrix_id}', 'A', 20, 10),
+                    ('{matrix_id}', 'B', 20, 10),
+                    ('{matrix_id}', 'C', 20, 10);
                 insert into {matrix_expvals} values
                     ('{matrix_id}', 'A', 10),
                     ('{matrix_id}', 'A', 20),
@@ -149,6 +174,9 @@ def prep_db(
                 insert into {matrix_quartiles} values
                     ('{matrix_id}', 'X', 1, 2, 3),
                     ('{matrix_id}', 'Y', 1, 2, 3);
+                insert into {matrix_genefuncs} values
+                    ('{matrix_id}', 'X', 2, 1),
+                    ('{matrix_id}', 'Y', 2, 1);
                 insert into {matrix_expvals} values
                     ('{matrix_id}', 'X', 1),
                     ('{matrix_id}', 'X', 2),
@@ -170,6 +198,10 @@ def prep_db(
                     ('{matrix_id}', 'A', 10, 20, 30),
                     ('{matrix_id}', 'B', 10, 20, 30),
                     ('{matrix_id}', 'C', 10, 20, 30);
+                insert into {matrix_genefuncs} values
+                    ('{matrix_id}', 'A', 20, 10),
+                    ('{matrix_id}', 'B', 20, 10),
+                    ('{matrix_id}', 'C', 20, 10);
                 insert into {matrix_expvals} values
                     ('{matrix_id}', 'A', 10),
                     ('{matrix_id}', 'A', 20),
@@ -202,6 +234,7 @@ class TestStatsE2E:
         matrix_expvals,
         matrix_genes,
         matrix_quartiles,
+        matrix_genefuncs,
         gene_models,
         gene_xref,
     ):
@@ -213,6 +246,7 @@ class TestStatsE2E:
             matrix_expvals=matrix_expvals,
             matrix_genes=matrix_genes,
             matrix_quartiles=matrix_quartiles,
+            matrix_genefuncs=matrix_genefuncs,
             gene_xref=gene_xref,
             gene_model=gene_models,
         )
@@ -225,6 +259,7 @@ class TestStatsE2E:
         matrix_expvals,
         matrix_genes,
         matrix_quartiles,
+        matrix_genefuncs,
         gene_models,
         gene_xref,
     ):
@@ -236,6 +271,7 @@ class TestStatsE2E:
             matrix_expvals=matrix_expvals,
             matrix_genes=matrix_genes,
             matrix_quartiles=matrix_quartiles,
+            matrix_genefuncs=matrix_genefuncs,
             gene_xref=gene_xref,
             gene_model=gene_models,
         )
@@ -249,6 +285,7 @@ class TestStatsE2E:
         matrix_expvals,
         matrix_genes,
         matrix_quartiles,
+        matrix_genefuncs,
         gene_models,
         gene_xref,
     ):
@@ -260,9 +297,11 @@ class TestStatsE2E:
             matrix_expvals=matrix_expvals,
             matrix_genes=matrix_genes,
             matrix_quartiles=matrix_quartiles,
+            matrix_genefuncs=matrix_genefuncs,
             gene_xref=gene_xref,
             gene_model=gene_models,
         )
+
         assert stats.mapped_gene_id.tolist() == [
             'no mapped gene id found',
             'no mapped gene id found',
@@ -281,6 +320,7 @@ class TestStatsE2E:
         matrix_expvals,
         matrix_genes,
         matrix_quartiles,
+        matrix_genefuncs,
         gene_models,
         gene_xref,
     ):
@@ -292,6 +332,7 @@ class TestStatsE2E:
                 matrix_id='test_(matrix3)',
                 matrix_expvals=matrix_expvals,
                 matrix_genes=matrix_genes,
+                matrix_genefuncs=matrix_genefuncs,
                 matrix_quartiles=matrix_quartiles,
                 gene_xref=gene_xref,
                 gene_model=gene_models,
@@ -307,6 +348,7 @@ class TestStatsE2E:
         matrix_expvals,
         matrix_genes,
         matrix_quartiles,
+        matrix_genefuncs,
         gene_models,
         gene_xref,
         stored_expvals,
@@ -318,11 +360,15 @@ class TestStatsE2E:
             matrix_expvals=matrix_expvals,
             matrix_genes=matrix_genes,
             matrix_quartiles=matrix_quartiles,
-            gene_xref=gene_xref,
+            matrix_genefuncs=matrix_genefuncs,
             gene_model=gene_models,
             rsem_data=stored_expvals,
+            gene_xref=gene_xref,
         )
-        assert stats.unique_mapped_gene_id_pair.tolist() == ['A,A', 'B,B', 'C,C']
+
+        gene_mapping = stats.unique_mapped_gene_id_pair.unique().tolist()
+        gene_mapping.sort()
+        assert gene_mapping == ['A,A', 'B,B', 'C,C']
 
         assert stats[stats.input_gene_id == 'A'].iloc[0]['kiqr'] == -0.5
         assert stats[stats.input_gene_id == 'B'].iloc[0]['kiqr'] == 0.0
@@ -330,3 +376,6 @@ class TestStatsE2E:
         assert stats[stats.input_gene_id == 'A'].iloc[0]['percentile'] == 10
         assert stats[stats.input_gene_id == 'B'].iloc[0]['percentile'] == 50
         assert stats[stats.input_gene_id == 'C'].iloc[0]['percentile'] == 50
+        assert stats[stats.input_gene_id == 'A'].iloc[0]['zscore'] == -1
+        assert stats[stats.input_gene_id == 'B'].iloc[0]['zscore'] == 0.0
+        assert stats[stats.input_gene_id == 'C'].iloc[0]['zscore'] == 1

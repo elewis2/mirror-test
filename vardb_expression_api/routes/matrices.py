@@ -21,6 +21,7 @@ from vardb_expression_api.db.expression import (
 from vardb_expression_api.db.stats import (
     calculate_kiqr_for_single_gene,
     calculate_percentile_for_single_gene,
+    calculate_zscore_for_single_gene,
     do_stats_on_input_df,
     do_gene_map_for_single_gene,
     do_stats_on_input_analysis_id,
@@ -97,6 +98,9 @@ class QCValuesSchema(Schema):
     first_quartile_percentile = fields.Float()
     median_percentile = fields.Float()
     third_quartile_percentile = fields.Float()
+    first_quartile_zscore = fields.Float()
+    median_zscore = fields.Float()
+    third_quartile_zscore = fields.Float()
 
 
 class QCValuesListSchema(Schema):
@@ -140,10 +144,13 @@ class InputRpkmGeneListSchema(Schema):
 
 class StatsSchema(Schema):
     percentile = fields.Float(
-        description='The percentile of the input RPKM as compared to the values in the matrix'
+        description='The percentile of the input expression value as compared to the values in the matrix'
     )
     kiqr = fields.Float(
-        description='The kth interquartile range of the input RPKM as compared to the distribution in the matrix'
+        description='The kth interquartile range of the input expression value as compared to the distribution in the matrix'
+    )
+    zscore = fields.Float(
+        description='The zscore of the input expression value as compared to the values in the matrix'
     )
 
 
@@ -344,28 +351,29 @@ def get_qc_values_for_matrix(matrix_id, cohort_id):
         usage_notices = [dict(row) for row in get_usage_notices(conn, matrix_id)]
         records = conn.execute(stmt, m_id=matrix_id, cohort_id=cohort_id).fetchall()
         if records:
-            df = pd.DataFrame(records, columns=records[0].keys())
-            df = (
-                df.pivot(
-                    index=['cohort_gene_id', 'matrix_gene_id'],
-                    columns=['qc_type'],
-                    values=['qc_value'],
-                )
-                .droplevel(0, axis=1)
-                .reset_index()
-            )
-            df = df[
-                [
-                    'matrix_gene_id',
-                    'cohort_gene_id',
-                    'first_quartile_kiqr',
-                    'median_kiqr',
-                    'third_quartile_kiqr',
-                    'first_quartile_percentile',
-                    'median_percentile',
-                    'third_quartile_percentile',
-                ]
-            ]
+            orig_df = pd.DataFrame(records, columns=records[0].keys())
+            df = orig_df[['matrix_gene_id', 'cohort_gene_id']].copy()
+            df = df.drop_duplicates(inplace=True)
+            for qc_type in [
+                'first_quartile_kiqr',
+                'median_kiqr',
+                'third_quartile_kiqr',
+                'first_quartile_percentile',
+                'median_percentile',
+                'third_quartile_percentile',
+                'first_quartile_zscore',
+                'median_zscore',
+                'third_quartile_zscore',
+                'other',
+            ]:
+                qc_type_df = orig_df[orig_df['qc_type'] == qc_type]
+                if qc_type_df.shape[0] == 0:
+                    df[qc_type] = None
+                else:
+                    qc_type_df = qc_type_df.rename(columns={'qc_value': qc_type})
+                    qc_type_df = qc_type_df.drop('qc_type', axis=1)
+                    df = df.merge(qc_type_df, how='left', on=['matrix_gene_id', 'cohort_gene_id'])
+
             records = json.loads(df.to_json(orient='records'))
         else:
             records = []
@@ -549,7 +557,10 @@ def gene_stats_single(body, matrix_id, gene_id):
             conn, matrix_id, gene_id, body['expression_value']
         )
         kiqr = calculate_kiqr_for_single_gene(conn, matrix_id, gene_id, body['expression_value'])
-        records = [{"percentile": percentile, "kiqr": kiqr}]
+        zscore = calculate_zscore_for_single_gene(
+            conn, matrix_id, gene_id, body['expression_value']
+        )
+        records = [{"percentile": percentile, "kiqr": kiqr, "zscore": zscore}]
         usage_notices = [dict(row) for row in get_usage_notices(conn, matrix_id)]
         return db.jsonify({"result": {"usage_notices": usage_notices, "records": records}})
 
