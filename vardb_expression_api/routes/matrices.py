@@ -28,6 +28,7 @@ from vardb_expression_api.db.stats import (
     CREATE_GENE_MAP,
     GET_GENEMAPPED_INPUT,
     do_spearman_corr_on_input_analysis_id,
+    get_expression_for_gene_in_multiple_matrices,
 )
 from vardb_schema.tables.expression_matrix_tables import (
     ExpressionMatrices,
@@ -214,6 +215,22 @@ class SpearmanListSchema(Schema):
     gene_list_name = fields.String(description='the name of the gene list used')
     records = fields.List(fields.Nested(SpearmanSchema()))
     gene_list = fields.List(fields.Nested(SpearmanGeneListSchema()))
+
+
+class InputMatrixListSchema(Schema):
+    matrix_ids = fields.List(fields.String)
+
+
+class AllExpressionForGeneSchema(Schema):
+    matrix_id = fields.String()
+    analysis_id = fields.String()
+    expression_value = fields.String()
+    expression_type = fields.String()
+
+
+class AllExpressionForGeneListSchema(Schema):
+    usage_notices = fields.List(fields.String)
+    records = fields.List(fields.Nested(AllExpressionForGeneSchema()))
 
 
 def result_schema(schema, many=True):
@@ -511,7 +528,7 @@ def gene_analysis_stats(matrix_id, analysis_id):
         matrix_id_found = verify_matrix_id(conn, matrix_id)
         if not matrix_id_found:
             abort(HTTPStatus.NOT_FOUND, 'matrix id not found')
-        check_matrix_access(token, matrix_id)
+        check_matrix_access(conn=conn, token=token, matrix_id=matrix_id)
 
         analysis_id_found = conn.execute(
             text(
@@ -529,7 +546,7 @@ def gene_analysis_stats(matrix_id, analysis_id):
 
         output = do_stats_on_input_analysis_id(conn, analysis_id, matrix_id)
 
-        records = [dict(row) for row in output]
+        records = output.to_dict(orient='records')
         usage_notices = [dict(row) for row in get_usage_notices(conn, matrix_id)]
         return db.jsonify({"result": {"usage_notices": usage_notices, "records": records}})
 
@@ -620,3 +637,25 @@ def do_matrix_spearman_correlation(body, matrix_id, analysis_id):
                 }
             }
         )
+
+
+@blueprint.route('/<string:gene_id>/expression-values', methods=['GET'])
+@blueprint.arguments(InputMatrixListSchema)
+@blueprint.response(result_schema(AllExpressionForGeneListSchema, many=False))
+def get_all_expression_for_gene_in_multiple_matrices(body, gene_id):
+    """ """
+    token = validate_token(request)
+
+    matrix_list = body['matrix_ids']
+
+    with db.Conn() as conn:
+        usage_notices = []
+
+        for matrix_id in matrix_list:
+            verify_matrix_id(conn, matrix_id)
+            usage_notices.extend([dict(row) for row in get_usage_notices(conn, matrix_id)])
+
+        output = get_expression_for_gene_in_multiple_matrices(conn, gene_id, matrix_list)
+        records = [dict(row) for row in output]
+
+        return db.jsonify({"result": {"usage_notices": usage_notices, "records": records}})
