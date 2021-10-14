@@ -656,5 +656,6 @@ def get_all_expression_for_gene_in_multiple_matrices(body, gene_id):
             usage_notices.extend([dict(row) for row in get_usage_notices(conn, matrix_id)])
 
         output = get_expression_for_gene_in_multiple_matrices(conn, gene_id, matrix_list)
-        records = [dict(row) for row in output['output']]
+        records = [dict(row) for row in output]
+
         return db.jsonify({"result": {"usage_notices": usage_notices, "records": records}})

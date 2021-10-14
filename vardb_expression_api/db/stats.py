@@ -578,18 +578,16 @@ def do_spearman_corr_on_input_analysis_id(
 def get_expression_for_gene_in_multiple_matrices(
     conn, gene_id, matrix_list, matrix_covg=full_name(ExpressionMatrixCoverageValues)
 ):
-    stmt = f"""
+    stmt = """
         SELECT DISTINCT
             matrix_id,
             analysis_id,
-            expression_type,
             expression_value
-        FROM {covg}
+        FROM {matrix_covg}
         WHERE matrix_id in :matrix_ids
         AND gene_id = :gene_id;
     """
-
     output = conn.execute(
-        text(stmt).format(covg=matrix_covg), matrix_ids=tuple(matrix_list), gene_id=gene_id
+        text(stmt.format(matrix_covg=matrix_covg)), matrix_ids=tuple(matrix_list), gene_id=gene_id
     ).fetchall()
     return output
