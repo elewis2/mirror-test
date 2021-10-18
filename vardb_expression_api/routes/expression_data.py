@@ -236,7 +236,7 @@ def get_project_list():
             """
     SELECT
         DISTINCT project_id,
-        name AS project_name
+        name AS project_name,
         usage_notice
     FROM
         metadata.basic_analysis
