@@ -30,6 +30,7 @@ from vardb_schema.tables.expression_matrix_tables import (
     ExpressionMatrixCoverageValues,
     ExpressionMatrixQuartiles,
     ExpressionMatrixGenes,
+    ExpressionMatrixGeneFunctions,
 )
 from vardb_schema.tables.gene_expression import RSEMGenes
 from vardb_schema.tables.gene_models import GeneCrossReference, GeneModel
@@ -37,8 +38,10 @@ from vardb_schema.tools.load_tools import full_name
 from .stats_sql import (
     CALCULATE_KIQRS,
     CALCULATE_PERCENTILES,
+    CALCULATE_ZSCORES,
     CALCULATE_KIQR_FOR_SINGLE_GENE,
     CALCULATE_PERCENTILE_FOR_SINGLE_GENE,
+    CALCULATE_ZSCORE_FOR_SINGLE_GENE,
     CALCULATE_SPEARMAN_CORRELATION,
 )
 from .gene_mapping_sql import CREATE_GENE_MAP, GET_GENEMAPPED_INPUT
@@ -76,7 +79,6 @@ def calculate_kiqrs(
     Raises:
         VardbMicroError if the sql results have unexpected columns
     """
-
     result_proxy = conn.execute(
         text(CALCULATE_KIQRS.format(input_expvals=input_vals, matrix_quartiles=matrix_quartiles)),
         matrix_id=matrix_id,
@@ -85,6 +87,7 @@ def calculate_kiqrs(
     if keys != ['unique_mapped_gene_id_pair', 'kiqr']:
         raise VardbMicroError('unexpected column names in sql results')
     results = result_proxy.fetchall()
+
     return pd.DataFrame(results, columns=keys)
 
 
@@ -124,12 +127,48 @@ def calculate_percentiles(
     return pd.DataFrame(results, columns=keys)
 
 
-def get_percentile_and_kiqr(
+def calculate_zscores(
+    conn: sqlalchemy.engine.Connection,
+    input_vals: str,
+    matrix_id: str,
+    matrix_genefuncs: str,
+) -> None:
+    """
+    Gets a dataframe containing mapped gene ids and kiqrs for this matrix and this
+    set of input values.
+
+    Args:
+        conn (sqlalchemy.engine.Connection): the connection to the db
+        input_vals: the full name of the table containing the input expression
+            values for the genes actually found in the matrix
+        matrix_id: the id of the matrix, used to restrict search
+        matrix_genefuncs: the full name of the table containing the matrix avg and stddev values
+
+    Returns:
+        dataframe
+
+    Raises:
+        VardbMicroError if the sql results have unexpected columns
+    """
+
+    result_proxy = conn.execute(
+        text(CALCULATE_ZSCORES.format(input_expvals=input_vals, matrix_genefuncs=matrix_genefuncs)),
+        matrix_id=matrix_id,
+    )
+    keys = result_proxy.keys()
+    if keys != ['unique_mapped_gene_id_pair', 'zscore']:
+        raise VardbMicroError('unexpected column names in sql results')
+    results = result_proxy.fetchall()
+    return pd.DataFrame(results, columns=keys)
+
+
+def get_all_stats(
     conn: sqlalchemy.engine.Connection,
     matrix_id: str,
     input_vals: str,
     matrix_expvals: str = full_name(ExpressionMatrixCoverageValues),
     matrix_quartiles: str = full_name(ExpressionMatrixQuartiles),
+    matrix_genefuncs: str = full_name(ExpressionMatrixGeneFunctions),
 ) -> List[Dict]:
     """
     Gets a dataframe containing mapped gene ids, kiqrs and percentiles for this matrix and
@@ -142,6 +181,7 @@ def get_percentile_and_kiqr(
         matrix_id: the id of the matrix, used to restrict search
         matrix_expvals: the full name of the table containing the matrix expression values
         matrix_quartiles: the full name of the table containing the matrix quartile values
+        matrix_genefuncs: the full name of the table containing the matrix gene func values
 
     Returns:
         dataframe
@@ -177,6 +217,12 @@ def get_percentile_and_kiqr(
         matrix_expvals=matrix_expvals,
     )
     df = df.merge(percentiles, how='left', on='unique_mapped_gene_id_pair')
+
+    zscores = calculate_zscores(
+        conn=conn, input_vals=input_vals, matrix_id=matrix_id, matrix_genefuncs=matrix_genefuncs
+    )
+
+    df = df.merge(zscores, how='left', on='unique_mapped_gene_id_pair')
 
     return df
 
@@ -246,6 +292,7 @@ def do_stats_on_input_df(
     gene_xref=full_name(GeneCrossReference),
     matrix_expvals=full_name(ExpressionMatrixCoverageValues),
     matrix_quartiles=full_name(ExpressionMatrixQuartiles),
+    matrix_genefuncs=full_name(ExpressionMatrixGeneFunctions),
 ):
     """
     For a provided dataframe containing gene ids and expression values, gets percentile and stats
@@ -260,7 +307,7 @@ def do_stats_on_input_df(
         matrix_genes: the full name of the table containing the list of matrix gene ids
         matrix_expvals: the full name of the table containing the list of matrix expression values
         matrix_quartiles: the full name of the table containing the list of matrix quartiles
-
+        matrix_genefuncs: the full name of the table containing the list of matrix gene funcs
     Returns:
         dataframe
     """
@@ -272,8 +319,8 @@ def do_stats_on_input_df(
     mapped_input_values = create_matrix_gene_to_input_gene_map(
         conn, session_id, matrix_id, raw_input_tablename, matrix_genes, gene_model, gene_xref
     )
-    output = get_percentile_and_kiqr(
-        conn, matrix_id, mapped_input_values, matrix_expvals, matrix_quartiles
+    output = get_all_stats(
+        conn, matrix_id, mapped_input_values, matrix_expvals, matrix_quartiles, matrix_genefuncs
     )
     return output
 
@@ -288,6 +335,7 @@ def do_stats_on_input_analysis_id(
     matrix_expvals=full_name(ExpressionMatrixCoverageValues),
     matrix_quartiles=full_name(ExpressionMatrixQuartiles),
     rsem_data=full_name(RSEMGenes),
+    matrix_genefuncs=full_name(ExpressionMatrixGeneFunctions),
 ):
     """
     For a provided rsem analysis_id, gets percentile and stats
@@ -303,6 +351,7 @@ def do_stats_on_input_analysis_id(
         matrix_genes: the full name of the table containing the list of matrix gene ids
         matrix_expvals: the full name of the table containing the list of matrix expression values
         matrix_quartiles: the full name of the table containing the list of matrix quartiles
+        matrix_genefuncs: the full name of the table containing the list of matrix genefuncs
 
     Returns:
         dataframe
@@ -317,8 +366,8 @@ def do_stats_on_input_analysis_id(
     mapped_input_values = create_matrix_gene_to_input_gene_map(
         conn, session_id, matrix_id, raw_input_tablename, matrix_genes, gene_model, gene_xref
     )
-    output = get_percentile_and_kiqr(
-        conn, matrix_id, mapped_input_values, matrix_expvals, matrix_quartiles
+    output = get_all_stats(
+        conn, matrix_id, mapped_input_values, matrix_expvals, matrix_quartiles, matrix_genefuncs
     )
     return output
 
@@ -385,6 +434,35 @@ def calculate_kiqr_for_single_gene(
         gene_id=gene_id,
     ).fetchall()
     return kiqr[0]['kiqr']
+
+
+def calculate_zscore_for_single_gene(
+    conn: sqlalchemy.engine.Connection,
+    matrix_id: str,
+    gene_id: str,
+    expression_value: float,
+    matrix_genefuncs: str = full_name(ExpressionMatrixGeneFunctions),
+) -> Optional[float]:
+    """
+    Gets the zscore for an expression_value value for a single gene in the given matrix.
+
+    Args:
+        conn: the connection to the db
+        matrix_id: the id of the matrix to check
+        gene_id: the id of the gene to check
+        expression_value: the input expression_value
+        matrix_funcs: the full name of the table containing the matrix gene function values
+
+    Returns:
+        the zscore for the input expression_value
+    """
+    zscore = conn.execute(
+        text(CALCULATE_ZSCORE_FOR_SINGLE_GENE.format(matrix_genefuncs=matrix_genefuncs)),
+        input_expression_value=expression_value,
+        matrix_id=matrix_id,
+        gene_id=gene_id,
+    ).fetchall()
+    return zscore[0]['zscore']
 
 
 def do_gene_map_for_single_gene(
@@ -495,3 +573,21 @@ def do_spearman_corr_on_input_analysis_id(
     ).fetchall()
 
     return {'output': output, 'gene_list': gene_list, 'gene_list_name': gene_list_name}
+
+
+def get_expression_for_gene_in_multiple_matrices(
+    conn, gene_id, matrix_list, matrix_covg=full_name(ExpressionMatrixCoverageValues)
+):
+    stmt = """
+        SELECT DISTINCT
+            matrix_id,
+            analysis_id,
+            expression_value
+        FROM {matrix_covg}
+        WHERE matrix_id in :matrix_ids
+        AND gene_id = :gene_id;
+    """
+    output = conn.execute(
+        text(stmt.format(matrix_covg=matrix_covg)), matrix_ids=tuple(matrix_list), gene_id=gene_id
+    ).fetchall()
+    return output
