@@ -5,7 +5,7 @@ import uuid
 from http import HTTPStatus
 import json
 import pandas as pd
-from flask import request
+from flask import request, current_app
 from flask_smorest import Blueprint, abort
 from marshmallow import Schema, fields, validate
 from sqlalchemy import text
@@ -270,7 +270,9 @@ def get_libraries_for_matrix(matrix_id):
     """
     Gets the list of libraries in the matrix with the specified id
     """
+    import pdb
 
+    pdb.set_trace()
     token = validate_token(request)
 
     conn = db.get_conn()
@@ -370,7 +372,7 @@ def get_qc_values_for_matrix(matrix_id, cohort_id):
         if records:
             orig_df = pd.DataFrame(records, columns=records[0].keys())
             df = orig_df[['matrix_gene_id', 'cohort_gene_id']].copy()
-            df = df.drop_duplicates(inplace=True)
+            df.drop_duplicates(inplace=True)
             for qc_type in [
                 'first_quartile_kiqr',
                 'median_kiqr',
