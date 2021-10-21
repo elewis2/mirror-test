@@ -504,9 +504,9 @@ def do_gene_map_for_single_gene(
 def get_gene_list_name(conn, matrix_id, analysis_id):
     gene_list_name = 'adult_differentially_expressed_genes'
 
-    pediatric_projects = ['target', 'profyle']
+    pediatric_projects = ['target', 'profyle', 'pediatric']
     if any([proj in matrix_id for proj in pediatric_projects]):
-        return 'pediatric_differentially_expressed_genes'
+        return 'peds_differentially_expressed_genes'
     return gene_list_name
 
 
@@ -553,6 +553,11 @@ def do_spearman_corr_on_input_analysis_id(
         gene_list_table=gene_list_table,
         gene_list_name=gene_list_name,
     )
+    raw_input_exists = conn.execute(
+        f'select exists (select * from {raw_input_tablename});'
+    ).fetchall()[0][0]
+    if not raw_input_exists:
+        return {'output': [], 'gene_list': [], 'gene_list_name': gene_list_name}
     mapped_input_values = create_matrix_gene_to_input_gene_map(
         conn, session_id, matrix_id, raw_input_tablename, matrix_genes, gene_model, gene_xref
     )
