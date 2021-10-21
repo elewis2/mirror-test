@@ -294,7 +294,7 @@ def get_libraries_for_matrix(matrix_id):
     )
     records = conn.execute(stmt, m_id=matrix_id).fetchall()
     records = [dict(row) for row in records]
-    usage_notices = [dict(row) for row in get_usage_notices(conn, matrix_id)]
+    usage_notices = get_usage_notices(conn, matrix_id)
     return db.jsonify({"result": {"usage_notices": usage_notices, "records": records}})
 
 
@@ -312,7 +312,7 @@ def get_genes_for_matrix(matrix_id):
         )
         records = conn.execute(stmt, m_id=matrix_id).fetchall()
         records = [dict(row) for row in records]
-        usage_notices = [dict(row) for row in get_usage_notices(conn, matrix_id)]
+        usage_notices = get_usage_notices(conn, matrix_id)
         return db.jsonify({"result": {"usage_notices": usage_notices, "records": records}})
 
     else:
@@ -335,7 +335,7 @@ def get_qc_cohorts_for_matrix(matrix_id):
         )
         records = conn.execute(stmt, m_id=matrix_id).fetchall()
         records = [dict(row) for row in records]
-        usage_notices = [dict(row) for row in get_usage_notices(conn, matrix_id)]
+        usage_notices = get_usage_notices(conn, matrix_id)
         return db.jsonify({"result": {"usage_notices": usage_notices, "records": records}})
 
     else:
@@ -364,7 +364,7 @@ def get_qc_values_for_matrix(matrix_id, cohort_id):
             and cohort_id = :cohort_id;"""
         )
 
-        usage_notices = [dict(row) for row in get_usage_notices(conn, matrix_id)]
+        usage_notices = get_usage_notices(conn, matrix_id)
         records = conn.execute(stmt, m_id=matrix_id, cohort_id=cohort_id).fetchall()
         if records:
             orig_df = pd.DataFrame(records, columns=records[0].keys())
@@ -418,7 +418,7 @@ def get_gene_averages_for_matrix(matrix_id):
         )
         records = conn.execute(stmt, m_id=matrix_id).fetchall()
         records = [dict(row) for row in records]
-        usage_notices = [dict(row) for row in get_usage_notices(conn, matrix_id)]
+        usage_notices = get_usage_notices(conn, matrix_id)
         return db.jsonify({"result": {"usage_notices": usage_notices, "records": records}})
     else:
         abort(HTTPStatus.NOT_FOUND, 'matrix id not found')
@@ -443,7 +443,7 @@ def get_quartiles_for_matrix(matrix_id):
             where matrix_id = :m_id;"""
         )
 
-        usage_notices = [dict(row) for row in get_usage_notices(conn, matrix_id)]
+        usage_notices = get_usage_notices(conn, matrix_id)
         records = conn.execute(stmt, m_id=matrix_id).fetchall()
         records = [dict(row) for row in records]
         return db.jsonify({"result": {"usage_notices": usage_notices, "records": records}})
@@ -474,7 +474,7 @@ def get_all_expression_values_for_gene_in_matrix(matrix_id, gene_id):
             )
             records = conn.execute(stmt, m_id=matrix_id, g_id=gene_id).fetchall()
             records = [dict(row) for row in records]
-            usage_notices = [dict(row) for row in get_usage_notices(conn, matrix_id)]
+            usage_notices = get_usage_notices(conn, matrix_id)
             return db.jsonify({"result": {"usage_notices": usage_notices, "records": records}})
         else:
             abort(HTTPStatus.NOT_FOUND, 'gene id not found in matrix')
@@ -506,7 +506,7 @@ def gene_stats_multiple(body, matrix_id):
         output = do_stats_on_input_df(conn, df, matrix_id)
 
         records = output.to_dict(orient='records')
-        usage_notices = [dict(row) for row in get_usage_notices(conn, matrix_id)]
+        usage_notices = get_usage_notices(conn, matrix_id)
         return db.jsonify({"result": {"usage_notices": usage_notices, "records": records}})
 
 
@@ -546,7 +546,7 @@ def gene_analysis_stats(matrix_id, analysis_id):
         output = do_stats_on_input_analysis_id(conn, analysis_id, matrix_id)
 
         records = output.to_dict(orient='records')
-        usage_notices = [dict(row) for row in get_usage_notices(conn, matrix_id)]
+        usage_notices = get_usage_notices(conn, matrix_id)
         return db.jsonify({"result": {"usage_notices": usage_notices, "records": records}})
 
 
@@ -577,7 +577,7 @@ def gene_stats_single(body, matrix_id, gene_id):
             conn, matrix_id, gene_id, body['expression_value']
         )
         records = [{"percentile": percentile, "kiqr": kiqr, "zscore": zscore}]
-        usage_notices = [dict(row) for row in get_usage_notices(conn, matrix_id)]
+        usage_notices = get_usage_notices(conn, matrix_id)
         return db.jsonify({"result": {"usage_notices": usage_notices, "records": records}})
 
 
@@ -625,7 +625,7 @@ def do_matrix_spearman_correlation(body, matrix_id, analysis_id):
         records = [dict(row) for row in output['output']]
         gene_list = [dict(row) for row in output['gene_list']]
         gene_list_name = output['gene_list_name']
-        usage_notices = [dict(row) for row in get_usage_notices(conn, matrix_id)]
+        usage_notices = get_usage_notices(conn, matrix_id)
         return db.jsonify(
             {
                 "result": {
