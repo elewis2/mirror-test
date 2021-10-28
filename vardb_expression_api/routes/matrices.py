@@ -29,6 +29,7 @@ from vardb_expression_api.db.stats import (
     GET_GENEMAPPED_INPUT,
     do_spearman_corr_on_input_analysis_id,
     get_expression_for_gene_in_multiple_matrices,
+    get_deseq_data_for_cohorts,
 )
 from vardb_schema.tables.expression_matrix_tables import (
     ExpressionMatrices,
@@ -231,6 +232,23 @@ class AllExpressionForGeneSchema(Schema):
 class AllExpressionForGeneListSchema(Schema):
     usage_notices = fields.List(fields.String)
     records = fields.List(fields.Nested(AllExpressionForGeneSchema()))
+
+
+class DESeqSchema(Schema):
+    cohort_a_id = fields.String()
+    cohort_b_id = fields.String()
+    cohort_a_gene_id = fields.String()
+    cohort_b_gene_id = fields.String()
+    base_mean = fields.Float()
+    log2_fold_change = fields.Float()
+    lfc_se = fields.Float()
+    stat = fields.Float()
+    pvalue = fields.Float()
+    padj = fields.Float()
+
+
+class DESeqListSchema(Schema):
+    records = fields.List(fields.Nested(DESeqSchema()))
 
 
 def result_schema(schema, many=True):
@@ -658,3 +676,17 @@ def get_all_expression_for_gene_in_multiple_matrices(body, gene_id):
         records = [dict(row) for row in output]
 
         return db.jsonify({"result": {"usage_notices": usage_notices, "records": records}})
+
+
+@blueprint.route('/deseq/<string:cohort_a_id>/<string:cohort_b_id>', methods=['GET'])
+@blueprint.response(result_schema(DESeqListSchema, many=False))
+def get_deseq_data(cohort_a_id, cohort_b_id):
+    """ """
+    token = validate_token(request)
+
+    with db.Conn() as conn:
+
+        output = get_deseq_data_for_cohorts(conn, cohort_a_id, cohort_b_id)
+        records = [dict(row) for row in output]
+
+        return db.jsonify({"result": {"records": records}})
