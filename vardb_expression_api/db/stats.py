@@ -617,3 +617,15 @@ def get_expression_for_gene_in_multiple_matrices(
         gene_id_list=tuple(gene_id_list),
     ).fetchall()
     return output
+
+
+def get_deseq_data_for_cohorts(conn, cohort_a_id, cohort_b_id, deseq='expression_matrices.deseq2'):
+    stmt = """
+        select * from {deseq}
+        where cohort_a_id = :cohort_a_id
+        and cohort_b_id = :cohort_b_id;
+    """
+    output = conn.execute(
+        text(stmt.format(deseq=deseq)), cohort_a_id=cohort_a_id, cohort_b_id=cohort_b_id
+    ).fetchall()
+    return output
