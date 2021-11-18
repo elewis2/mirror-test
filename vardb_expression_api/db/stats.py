@@ -581,19 +581,40 @@ def do_spearman_corr_on_input_analysis_id(
 
 
 def get_expression_for_gene_in_multiple_matrices(
-    conn, gene_id, matrix_list, matrix_covg=full_name(ExpressionMatrixCoverageValues)
+    conn,
+    gene_id,
+    matrix_list,
+    matrix_covg=full_name(ExpressionMatrixCoverageValues),
+    gigm=full_name(GeneModel),
 ):
+    gene_query = """
+        select distinct id
+        from {gigm}
+        where external_gene_id = :gene_id;
+    """
+    gene_id_list = conn.execute(text(gene_query.format(gigm=gigm)), gene_id=gene_id).fetchall()
+    gene_id_list = [item[0] for item in gene_id_list]
+
     stmt = """
-        SELECT DISTINCT
+        SELECT
             matrix_id,
+            gene_id,
+            array_agg(expression_value) as expression_values
+
+        FROM (
+            SELECT DISTINCT matrix_id,
             analysis_id,
-            expression_value
-        FROM {matrix_covg}
+            expression_value,
+            gene_id
+            from {matrix_covg}
         WHERE matrix_id in :matrix_ids
-        AND gene_id = :gene_id;
+        AND gene_id in :gene_id_list) t
+        group by 1,2;
     """
     output = conn.execute(
-        text(stmt.format(matrix_covg=matrix_covg)), matrix_ids=tuple(matrix_list), gene_id=gene_id
+        text(stmt.format(matrix_covg=matrix_covg)),
+        matrix_ids=tuple(matrix_list),
+        gene_id_list=tuple(gene_id_list),
     ).fetchall()
     return output
 
