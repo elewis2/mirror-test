@@ -27,7 +27,7 @@ def set_conn():
     username = os.environ.get('VARDB_DB_USER', current_app.config.db['username'])
     password = os.environ['VARDB_DB_PASS']
 
-    tr_url = URL(
+    tr_url = URL.create(
         host=current_app.config.db['host'],
         port=current_app.config.db['port'],
         database=current_app.config.db['database'],

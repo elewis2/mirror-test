@@ -171,7 +171,8 @@ def get_data_from_one_analysis(analysis_id, expression_value):
         SELECT
             external_gene_id AS gene_id,
             external_gene_id_version AS gene_version,
-            hgnc_symbol,
+            case when hgn.symbol is null then 'none'
+            else hgn.symbol end AS hgnc_symbol,
             gigm.assembly_id,
             expression_value,
             expression_unit,
@@ -182,6 +183,9 @@ def get_data_from_one_analysis(analysis_id, expression_value):
             JOIN gene_info.gene_model gigm ON (
                 dt.gene_id = gigm.id
                 AND mba.external_source_id = gigm.external_source_id
+            )
+            LEFT JOIN gene_info.hgnc_gene_names hgn ON (
+                gigm.external_gene_id = hgn.ensembl_gene_id
             )
             JOIN metadata.keycloak_role using (project_id)
         WHERE
@@ -200,7 +204,8 @@ def get_data_from_one_analysis(analysis_id, expression_value):
         SELECT
             external_gene_id AS gene_id,
             external_gene_id_version AS gene_version,
-            hgnc_symbol,
+            case when hgn.symbol is null then 'none'
+            else hgn.symbol end AS hgnc_symbol,
             gigm.assembly_id,
             { expression_value },
             '{ expression_value }',
@@ -211,6 +216,9 @@ def get_data_from_one_analysis(analysis_id, expression_value):
             JOIN gene_info.gene_model gigm ON (
                 dt.gene_id = gigm.id
                 AND mba.external_source_id = gigm.external_source_id
+            )
+            LEFT JOIN gene_info.hgnc_gene_names hgn ON (
+                gigm.external_gene_id = hgn.ensembl_gene_id
             )
             JOIN metadata.keycloak_role using (project_id)
         WHERE
