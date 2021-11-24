@@ -17,13 +17,15 @@ class LoginSchema(Schema):
 
 
 class TokenSchema(Schema):
-    token = fields.String(format='token', description='The token to pass to subsequent requests')
+    token = fields.String(
+        metadata={'format': 'token', 'description': 'The token to pass to subsequent requests'}
+    )
 
 
 @blueprint.route('/token', methods=['POST'])
 @blueprint.doc(description='Get a token to be used for subsequent requests')
 @blueprint.arguments(LoginSchema)
-@blueprint.response(TokenSchema())
+@blueprint.response(200, TokenSchema())
 def get_token(body):
     """
     Gets an authorization token from keycloak.

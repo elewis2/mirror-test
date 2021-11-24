@@ -109,7 +109,7 @@ blueprint = Blueprint('expression-data', __name__, url_prefix='/expression-data'
 
 
 @blueprint.route('/analysis/<string:analysis_id>/expval/<string:expression_value>', methods=['GET'])
-@blueprint.response(result_schema(AnalysisDataSchema))
+@blueprint.response(200, result_schema(AnalysisDataSchema))
 def get_data_from_one_analysis(analysis_id, expression_value):
     """
     Get all expression values (ie all rpkms, or all tpms) in a single analysis.
@@ -233,7 +233,7 @@ def get_data_from_one_analysis(analysis_id, expression_value):
 
 
 @blueprint.route('/projects', methods=['GET'])
-@blueprint.response(result_schema(ProjectListSchema))
+@blueprint.response(200, result_schema(ProjectListSchema))
 def get_project_list():
     """
     Get a list of names and ids of all projects that have expression data."""
