@@ -44,10 +44,10 @@ from vardb_schema.tools.load_tools import full_name
 
 
 class MatrixSchema(Schema):
-    entry_date = fields.Date(example='Fri, 21 Feb 2020 15:40:01 GMT')
-    id = fields.String(example='tcga_brca_h2_t_brca_ms_matrices_v9')
-    name = fields.String(example='tcga_brca_h2_t_brca_ms_matrices')
-    version = fields.Int(example=9)
+    entry_date = fields.Date(metadata={'example': 'Fri, 21 Feb 2020 15:40:01 GMT'})
+    id = fields.String(metadata={'example': 'tcga_brca_h2_t_brca_ms_matrices_v9'})
+    name = fields.String(metadata={'example': 'tcga_brca_h2_t_brca_ms_matrices'})
+    version = fields.Int(metadata={'example': 9})
     deleted = fields.Bool()
     assembly_id = fields.String()
     external_source_id = fields.String()
@@ -128,13 +128,15 @@ class LibrarySchema(Schema):
 class InputRpkmSchema(Schema):
     expression_value = fields.Float(
         required=True,
-        description='The experimental expression_value value for the current gene to compare to the current matrix',
+        metadata={
+            'description': 'The experimental expression_value value for the current gene to compare to the current matrix'
+        },
     )
 
 
 class InputRpkmGeneSchema(InputRpkmSchema):
     gene_id = fields.String(
-        required=True, description='The ID of the gene as it appears in the matrix'
+        required=True, metadata={'description': 'The ID of the gene as it appears in the matrix'}
     )
 
 
@@ -146,13 +148,19 @@ class InputRpkmGeneListSchema(Schema):
 
 class StatsSchema(Schema):
     percentile = fields.Float(
-        description='The percentile of the input expression value as compared to the values in the matrix'
+        metadata={
+            'description': 'The percentile of the input expression value as compared to the values in the matrix'
+        }
     )
     kiqr = fields.Float(
-        description='The kth interquartile range of the input expression value as compared to the distribution in the matrix'
+        metadata={
+            'description': 'The kth interquartile range of the input expression value as compared to the distribution in the matrix'
+        }
     )
     zscore = fields.Float(
-        description='The zscore of the input expression value as compared to the values in the matrix'
+        metadata={
+            'description': 'The zscore of the input expression value as compared to the values in the matrix'
+        }
     )
 
 
@@ -162,14 +170,20 @@ class StatsListSchema(Schema):
 
 
 class StatsVerboseSchema(StatsSchema):
-    input_gene_id = fields.String(description='The input gene ID')
-    matrix_gene_id = fields.String(description='The ID of the gene as it appears in the matrix')
-    expression_value = fields.Float(description='The input RPKM')
+    input_gene_id = fields.String(metadata={'description': 'The input gene ID'})
+    matrix_gene_id = fields.String(
+        metadata={'description': 'The ID of the gene as it appears in the matrix'}
+    )
+    expression_value = fields.Float(metadata={'description': 'The input RPKM'})
     percentile = fields.Float(
-        description='The percentile of the input RPKM as compared to the values in the matrix'
+        metadata={
+            'description': 'The percentile of the input RPKM as compared to the values in the matrix'
+        }
     )
     kiqr = fields.Float(
-        description='The kth interquartile range of the input RPKM as compared to the distribution in the matrix'
+        metadata={
+            'description': 'The kth interquartile range of the input RPKM as compared to the distribution in the matrix'
+        }
     )
 
 
@@ -179,14 +193,20 @@ class StatsVerboseListSchema(Schema):
 
 
 class StatsVerboseFromAnalysisSchema(StatsSchema):
-    input_gene_id = fields.String(description='The input gene ID')
-    matrix_gene_id = fields.String(description='The ID of the gene as it appears in the matrix')
-    expression_value = fields.Float(description='The input RPKM')
+    input_gene_id = fields.String(metadata={'description': 'The input gene ID'})
+    matrix_gene_id = fields.String(
+        metadata={'description': 'The ID of the gene as it appears in the matrix'}
+    )
+    expression_value = fields.Float(metadata={'description': 'The input RPKM'})
     percentile = fields.Float(
-        description='The percentile of the input RPKM as compared to the values in the matrix'
+        metadata={
+            'description': 'The percentile of the input RPKM as compared to the values in the matrix'
+        }
     )
     kiqr = fields.Float(
-        description='The kth interquartile range of the input RPKM as compared to the distribution in the matrix'
+        metadata={
+            'description': 'The kth interquartile range of the input RPKM as compared to the distribution in the matrix'
+        }
     )
 
 
@@ -196,24 +216,30 @@ class StatsVerboseFromAnalysisListSchema(Schema):
 
 
 class InputGeneListSchema(Schema):
-    gene_list_name = fields.String(description='the name of the gene list to use', optional=True)
+    gene_list_name = fields.String(
+        metadata={'description': 'the name of the gene list to use', 'optional': True}
+    )
 
 
 class SpearmanSchema(Schema):
     analysis_id = fields.String(
-        description='the id of the analysis that the input analysis is compared to'
+        metadata={'description': 'the id of the analysis that the input analysis is compared to'}
     )
-    sc = fields.Float(description='the spearman correlation')
+    sc = fields.Float(metadata={'description': 'the spearman correlation'})
 
 
 class SpearmanGeneListSchema(Schema):
-    list_gene_id = fields.String(description='the id of the gene as it appears in the gene list')
-    gene_used = fields.Bool(description='true if the gene was used in the calculations')
+    list_gene_id = fields.String(
+        metadata={'description': 'the id of the gene as it appears in the gene list'}
+    )
+    gene_used = fields.Bool(
+        metadata={'description': 'true if the gene was used in the calculations'}
+    )
 
 
 class SpearmanListSchema(Schema):
     usage_notices = fields.List(fields.String)
-    gene_list_name = fields.String(description='the name of the gene list used')
+    gene_list_name = fields.String(metadata={'description': 'the name of the gene list used'})
     records = fields.List(fields.Nested(SpearmanSchema()))
     gene_list = fields.List(fields.Nested(SpearmanGeneListSchema()))
 
@@ -267,7 +293,7 @@ def get_session_id():
 
 
 @blueprint.route('', methods=['GET'])
-@blueprint.response(result_schema(MatrixSchema))
+@blueprint.response(200, result_schema(MatrixSchema))
 def get_matrices():
     """
     Gets the list of matrices currently in the db.
@@ -283,7 +309,7 @@ def get_matrices():
 
 
 @blueprint.route('/<string:matrix_id>/libraries', methods=['GET'])
-@blueprint.response(result_schema(LibrarySchema))
+@blueprint.response(200, result_schema(LibrarySchema))
 def get_libraries_for_matrix(matrix_id):
     """
     Gets the list of libraries in the matrix with the specified id
@@ -317,7 +343,7 @@ def get_libraries_for_matrix(matrix_id):
 
 
 @blueprint.route('/<string:matrix_id>/genes', methods=['GET'])
-@blueprint.response(result_schema(GeneSchema))
+@blueprint.response(200, result_schema(GeneSchema))
 def get_genes_for_matrix(matrix_id):
     """
     Gets the list of genes in the matrix with the specified id
@@ -338,7 +364,7 @@ def get_genes_for_matrix(matrix_id):
 
 
 @blueprint.route('/<string:matrix_id>/qc-cohorts', methods=['GET'])
-@blueprint.response(result_schema(QCCohortListSchema))
+@blueprint.response(200, result_schema(QCCohortListSchema))
 def get_qc_cohorts_for_matrix(matrix_id):
     """
     Gets the list of cohorts for which there are qc values available for this matrix
@@ -362,7 +388,7 @@ def get_qc_cohorts_for_matrix(matrix_id):
 
 # TODO: replace table name with full_name(table)
 @blueprint.route('/<string:matrix_id>/qc-values/<string:cohort_id>', methods=['GET'])
-@blueprint.response(result_schema(QCValuesListSchema, many=False))
+@blueprint.response(200, result_schema(QCValuesListSchema, many=False))
 def get_qc_values_for_matrix(matrix_id, cohort_id):
     """
     Gets the list of qc values for this matrix and this cohort
@@ -418,7 +444,7 @@ def get_qc_values_for_matrix(matrix_id, cohort_id):
 
 
 @blueprint.route('/<string:matrix_id>/gene-functions', methods=['GET'])
-@blueprint.response(result_schema(GeneFunctionsListSchema, many=False))
+@blueprint.response(200, result_schema(GeneFunctionsListSchema, many=False))
 def get_gene_averages_for_matrix(matrix_id):
     """
     Gets the list of genes in the matrix with the specified id
@@ -443,7 +469,7 @@ def get_gene_averages_for_matrix(matrix_id):
 
 
 @blueprint.route('/<string:matrix_id>/gene-quartiles', methods=['GET'])
-@blueprint.response(result_schema(GeneQuartilesListSchema, many=False))
+@blueprint.response(200, result_schema(GeneQuartilesListSchema, many=False))
 def get_quartiles_for_matrix(matrix_id):
     """
     Gets the list of genes in the matrix with the specified id
@@ -470,7 +496,7 @@ def get_quartiles_for_matrix(matrix_id):
 
 
 @blueprint.route('/<string:matrix_id>/genes/<string:gene_id>/expression-values', methods=['GET'])
-@blueprint.response(result_schema(ExpressionValueSchema, many=False))
+@blueprint.response(200, result_schema(ExpressionValueSchema, many=False))
 def get_all_expression_values_for_gene_in_matrix(matrix_id, gene_id):
     """
     Gets the list of expression values for the given gene in the given matrix.
@@ -502,7 +528,7 @@ def get_all_expression_values_for_gene_in_matrix(matrix_id, gene_id):
 
 @blueprint.route('/<string:matrix_id>/stats', methods=['POST'])
 @blueprint.arguments(InputRpkmGeneListSchema)
-@blueprint.response(result_schema(StatsVerboseSchema, many=False))
+@blueprint.response(200, result_schema(StatsVerboseSchema, many=False))
 def gene_stats_multiple(body, matrix_id):
     """
     Batch calculate the stats against the current matrix
@@ -531,7 +557,7 @@ def gene_stats_multiple(body, matrix_id):
 @blueprint.route(
     '/<string:matrix_id>/stats-from-rsem-analysis/<string:analysis_id>', methods=['POST']
 )
-@blueprint.response(result_schema(StatsVerboseFromAnalysisSchema, many=False))
+@blueprint.response(200, result_schema(StatsVerboseFromAnalysisSchema, many=False))
 def gene_analysis_stats(matrix_id, analysis_id):
     """
     Batch calculate the stats against the current matrix
@@ -570,7 +596,7 @@ def gene_analysis_stats(matrix_id, analysis_id):
 
 @blueprint.route('/<string:matrix_id>/genes/<string:gene_id>/stats', methods=['POST'])
 @blueprint.arguments(InputRpkmSchema)
-@blueprint.response(result_schema(StatsSchema, many=False))
+@blueprint.response(200, result_schema(StatsSchema, many=False))
 def gene_stats_single(body, matrix_id, gene_id):
     """
     Calculate the stats for a given gene against the current matrix
@@ -626,7 +652,7 @@ def find_gene_id(matrix_id, gene_id):
 
 @blueprint.route('/<string:matrix_id>/spearman-correlation/<string:analysis_id>', methods=['GET'])
 @blueprint.arguments(InputGeneListSchema)
-@blueprint.response(result_schema(SpearmanListSchema, many=False))
+@blueprint.response(200, result_schema(SpearmanListSchema, many=False))
 def do_matrix_spearman_correlation(body, matrix_id, analysis_id):
     """ """
     token = validate_token(request)
@@ -658,7 +684,7 @@ def do_matrix_spearman_correlation(body, matrix_id, analysis_id):
 
 @blueprint.route('/<string:gene_id>/expression-values', methods=['GET'])
 @blueprint.arguments(InputMatrixListSchema)
-@blueprint.response(result_schema(AllExpressionForGeneListSchema, many=False))
+@blueprint.response(200, result_schema(AllExpressionForGeneListSchema, many=False))
 def get_all_expression_for_gene_in_multiple_matrices(body, gene_id):
     """ """
     token = validate_token(request)
@@ -679,7 +705,7 @@ def get_all_expression_for_gene_in_multiple_matrices(body, gene_id):
 
 
 @blueprint.route('/deseq/<string:cohort_a_id>/<string:cohort_b_id>', methods=['GET'])
-@blueprint.response(result_schema(DESeqListSchema, many=False))
+@blueprint.response(200, result_schema(DESeqListSchema, many=False))
 def get_deseq_data(cohort_a_id, cohort_b_id):
     """ """
     token = validate_token(request)
