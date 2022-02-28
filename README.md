@@ -63,7 +63,7 @@ cd vardb_expression_microservice
 python3 -m venv venv
 source venv/bin/activate
 pip install -U setuptools pip
-pip install . --index-url https://pypi.bcgsc.ca/gsc/packages/
+pip install -e . --index-url https://pypi.bcgsc.ca/gsc/packages
 export API_PASS='your keycloak password'
 export API_USER='your keycloak username'
 export VARDB_DB_PASS = 'the relevant vardb password'
