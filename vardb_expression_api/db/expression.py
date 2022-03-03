@@ -308,6 +308,30 @@ def get_permitted_projects(conn, token, keycloak_roles=full_name(KeycloakRole)):
     return permitted_projects
 
 
+def get_all_projects(conn):
+    """
+    Gets all projects in the db.
+
+    Returns a list of project_ids for all projects.
+    """
+    all_roles = conn.execute(
+        """
+    SELECT
+        keycloak_role,
+        array_agg(project_id) AS project_ids
+    FROM
+        metadata.keycloak_role
+    GROUP BY
+        keycloak_role;
+
+    """
+    ).fetchall()
+    roles_dict = {item['keycloak_role']: item['project_ids'] for item in all_roles}
+    all_projects = []
+    _ = [all_projects.extend(item) for item in roles_dict.values()]
+    return all_projects
+
+
 def get_usage_notices(
     conn,
     matrix_id,
