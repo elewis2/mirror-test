@@ -25,12 +25,14 @@ from typing import Dict, List, Optional
 import pandas as pd
 import sqlalchemy
 import uuid
+import math
 from sqlalchemy import text
 from vardb_schema.tables.expression_matrix_tables import (
     ExpressionMatrixCoverageValues,
     ExpressionMatrixQuartiles,
     ExpressionMatrixGenes,
     ExpressionMatrixGeneFunctions,
+    ExpressionMatrixGeneStats,
 )
 from vardb_schema.tables.gene_expression import RSEMGenes
 from vardb_schema.tables.gene_models import GeneCrossReference, GeneModel
@@ -42,6 +44,7 @@ from .stats_sql import (
     CALCULATE_KIQR_FOR_SINGLE_GENE,
     CALCULATE_PERCENTILE_FOR_SINGLE_GENE,
     CALCULATE_ZSCORE_FOR_SINGLE_GENE,
+    CALCULATE_ZSCORE_WITH_VALS_FROM_GENESTATS_FOR_SINGLE_GENE,
     CALCULATE_SPEARMAN_CORRELATION,
 )
 from .gene_mapping_sql import CREATE_GENE_MAP, GET_GENEMAPPED_INPUT
@@ -463,6 +466,63 @@ def calculate_zscore_for_single_gene(
         gene_id=gene_id,
     ).fetchall()
     return zscore[0]['zscore']
+
+
+def calculate_log2_zscore_with_minvals_for_single_gene(
+    conn: sqlalchemy.engine.Connection,
+    matrix_id: str,
+    gene_id: str,
+    expression_value: float,
+    matrix_genestats: str = full_name(ExpressionMatrixGeneStats),
+):
+    if expression_value == 0:
+        input_expression_value = 0.001
+    else:
+        input_expression_value = expression_value
+    input_expression_value = math.log(input_expression_value, 2)
+    zscore = conn.execute(
+        text(
+            CALCULATE_ZSCORE_WITH_VALS_FROM_GENESTATS_FOR_SINGLE_GENE.format(
+                matrix_genestats=matrix_genestats
+            )
+        ),
+        stdev_stat_type='log2_with_minval_stdev_ddof1',
+        avg_stat_type='log2_with_minval_avg',
+        input_expression_value=input_expression_value,
+        matrix_id=matrix_id,
+        gene_id=gene_id,
+    ).fetchall()
+    if zscore:
+        return zscore[0]['zscore']
+    return None
+
+
+def calculate_log2_zscore_with_no_zscores_for_single_gene(
+    conn: sqlalchemy.engine.Connection,
+    matrix_id: str,
+    gene_id: str,
+    expression_value: float,
+    matrix_genestats: str = full_name(ExpressionMatrixGeneStats),
+):
+    if expression_value == 0:
+        return None
+    else:
+        input_expression_value = math.log(expression_value, 2)
+    zscore = conn.execute(
+        text(
+            CALCULATE_ZSCORE_WITH_VALS_FROM_GENESTATS_FOR_SINGLE_GENE.format(
+                matrix_genestats=matrix_genestats
+            )
+        ),
+        stdev_stat_type='log2_with_no_zeroes_stdev_ddof1',
+        avg_stat_type='log2_with_no_zeroes_avg',
+        input_expression_value=input_expression_value,
+        matrix_id=matrix_id,
+        gene_id=gene_id,
+    ).fetchall()
+    if zscore:
+        return zscore[0]['zscore']
+    return zscore
 
 
 def do_gene_map_for_single_gene(

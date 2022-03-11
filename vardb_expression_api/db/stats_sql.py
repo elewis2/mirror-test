@@ -98,6 +98,22 @@ CALCULATE_ZSCORE_FOR_SINGLE_GENE = """
             AND gene_id = :gene_id;
 """
 
+CALCULATE_ZSCORE_WITH_VALS_FROM_GENESTATS_FOR_SINGLE_GENE = """
+    SELECT
+        CASE
+            WHEN round(stdevs.stat_value::numeric, 4) = 0 THEN NULL
+            ELSE (:input_expression_value - avgs.stat_value )/stdevs.stat_value
+        END AS zscore
+    FROM
+        {matrix_genestats} stdevs
+        join {matrix_genestats} avgs using (matrix_id, gene_id)
+    WHERE
+        stdevs.stat_type = :stdev_stat_type
+        and avgs.stat_type = :avg_stat_type
+        and matrix_id = :matrix_id
+        AND gene_id = :gene_id;
+"""
+
 
 CALCULATE_KIQR_FOR_SINGLE_GENE = """
         SELECT
