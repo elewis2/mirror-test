@@ -426,6 +426,12 @@ def get_qc_values_for_matrix(matrix_id, cohort_id):
                 'first_quartile_zscore',
                 'median_zscore',
                 'third_quartile_zscore',
+                'first_quartile_zscore_on_log2_with_minval',
+                'median_zscore_on_log2_with_minval',
+                'third_quartile_zscore_on_log2_with_minval',
+                'first_quartile_zscore_on_log2_with_no_zeroes',
+                'median_zscore_on_log2_with_no_zeroes',
+                'third_quartile_zscore_on_log2_with_no_zeroes',
                 'other',
             ]:
                 qc_type_df = orig_df[orig_df['qc_type'] == qc_type]
