@@ -38,7 +38,12 @@ def matrix_genefuncs(session_id):
 
 
 @pytest.fixture()
-def stats_conn(test_app, matrix_expvals, matrix_quartiles, matrix_genefuncs):
+def matrix_genestats(session_id):
+    return f'{session_id}_matrix_genestats'
+
+
+@pytest.fixture()
+def stats_conn(test_app, matrix_expvals, matrix_quartiles, matrix_genefuncs, matrix_genestats):
     with test_app.test_client() as client:
         data = {
             "username": "vardb2_testuser_vardb_only",
@@ -80,6 +85,18 @@ def stats_conn(test_app, matrix_expvals, matrix_quartiles, matrix_genefuncs):
                     gene_id text,
                     expression_value_avg float,
                     expression_value_stddev float
+                );
+            """
+            )
+
+            conn.execute(
+                f"""
+                create temp table {matrix_genestats}
+                (
+                    matrix_id text,
+                    gene_id text,
+                    stat_type text,
+                    stat_value float
                 );
             """
             )
@@ -236,7 +253,13 @@ class TestPercentileSql:
 
 class TestGetAllStats:
     def test_sql_runs_without_error(
-        self, session_id, stats_conn, matrix_quartiles, matrix_expvals, matrix_genefuncs
+        self,
+        session_id,
+        stats_conn,
+        matrix_quartiles,
+        matrix_expvals,
+        matrix_genefuncs,
+        matrix_genestats,
     ):
         test_id = '_all'
         matrix_id = f'test{test_id}_matrix'
@@ -283,6 +306,7 @@ class TestGetAllStats:
             matrix_expvals=matrix_expvals,
             matrix_quartiles=matrix_quartiles,
             matrix_genefuncs=matrix_genefuncs,
+            matrix_genestats=matrix_genestats,
         )
 
         assert df.shape[0] == 4
@@ -294,6 +318,8 @@ class TestGetAllStats:
             'kiqr',
             'percentile',
             'zscore',
+            'zscore_on_log2_with_minval',
+            'zscore_on_log2_with_no_zeroes',
         ]
 
         # check that all values expected to be null, are null

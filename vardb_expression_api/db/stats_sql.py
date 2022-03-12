@@ -29,6 +29,42 @@ CALCULATE_ZSCORES = """
     """
 
 
+CALCULATE_NORMALIZED_ZSCORES = """
+    SELECT
+        logged_input_expvals.unique_mapped_gene_id_pair,
+        CASE WHEN genefuncs.expression_value_stddev != 0 THEN (
+            (
+                logged_input_expvals.expression_value :: float - genefuncs.expression_value_avg
+            ) / genefuncs.expression_value_stddev
+        ) ELSE NULL END AS zscore
+    FROM
+        (
+            select mapped_gene_id,
+            unique_mapped_gene_id_pair,
+            {processed_expression_value} as expression_value
+            from
+            {input_expvals}
+        ) as logged_input_expvals
+        join
+        (
+            SELECT
+                gene_id,
+                avgs.stat_value as expression_value_avg,
+                stddevs.stat_value as expression_value_stddev
+            FROM
+                {matrix_genestats} avgs
+                join {matrix_genestats} stddevs using (matrix_id, gene_id)
+            WHERE
+                matrix_id = :matrix_id
+                and avgs.stat_type = :avg
+                and stddevs.stat_type = :stdev
+        ) as genefuncs on genefuncs.gene_id = logged_input_expvals.mapped_gene_id
+    WHERE
+        logged_input_expvals.mapped_gene_id = genefuncs.gene_id;
+
+    """
+
+
 CALCULATE_KIQRS = """
     SELECT
         {input_expvals}.unique_mapped_gene_id_pair,
