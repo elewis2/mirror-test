@@ -2,6 +2,7 @@
 Tests sql from stats_sql.py.
  """
 import pytest
+import math
 import pandas as pd
 from scipy.stats import spearmanr, percentileofscore
 from sqlalchemy import text
@@ -11,8 +12,13 @@ from vardb_expression_api.db.stats_sql import (
     CALCULATE_PERCENTILES,
     CALCULATE_ZSCORES,
     CALCULATE_SPEARMAN_CORRELATION,
+    CALCULATE_NORMALIZED_ZSCORES,
 )
-from vardb_expression_api.db.stats import get_all_stats
+from vardb_expression_api.db.stats import (
+    get_all_stats,
+    calculate_normalized_log2_minval_zscores,
+    calculate_normalized_log2_no_zeroes_zscores,
+)
 from vardb_schema.tools.connection_tools import get_session_id
 
 
@@ -193,6 +199,122 @@ class TestZScoreSql:
         assert df[df.unique_mapped_gene_id_pair == 'A,A'].iloc[0].zscore == -0.1
 
 
+class TestZScoreOnLog2WithMinvalsSql:
+    # note - testing the function that calls the sql here instead of the raw sql, because
+    # some sql is added by the function (ie, the expression to get the log of the input value
+    # and the values of stat_type to use to get the right avg and stdev)
+    def test_minvals_zscore_sql_runs_without_error(self, session_id, stats_conn, matrix_genestats):
+        test_id = '_zs_minval'
+        input_expvals = f'test{test_id}_data_{session_id}'
+        matrix_id = f'test{test_id}_matrix'
+
+        stats_conn.execute(
+            f"""
+            create temp table {input_expvals} (
+                unique_mapped_gene_id_pair text,
+                mapped_gene_id text,
+                expression_value float
+                );
+            insert into {input_expvals} values
+                ('A,A','A', 4.0),
+                ('B,B1','B',0 ),
+                ('C,C','C', 3.0);
+            insert into {matrix_genestats} values
+                ('{matrix_id}', 'A', 'log2_with_minval_avg', 1),
+                ('{matrix_id}', 'A', 'log2_with_minval_stdev_ddof1', 3),
+                ('{matrix_id}', 'B', 'log2_with_minval_avg', 2),
+                ('{matrix_id}', 'B', 'log2_with_minval_stdev_ddof1', 4),
+                ('{matrix_id}', 'C', 'log2_with_minval_avg', 5),
+                ('{matrix_id}', 'C', 'log2_with_minval_stdev_ddof1', 0);
+        """
+        )
+
+        df = calculate_normalized_log2_minval_zscores(
+            stats_conn,
+            input_vals=input_expvals,
+            matrix_id=matrix_id,
+            matrix_genestats=matrix_genestats,
+        )
+        assert df.shape[0] == 3
+
+        assert [col for col in df.columns] == [
+            'unique_mapped_gene_id_pair',
+            'zscore_on_log2_with_minval',
+        ]
+
+        # check expected null result (since stddev is 0) is actually null
+        assert pd.isnull(
+            df[df.unique_mapped_gene_id_pair == 'C,C'].iloc[0].zscore_on_log2_with_minval
+        )
+
+        # check non-null results are correct
+        expected_b = (math.log(0 + 0.001, 2) - 2.0) / 4.0
+        assert round(
+            df[df.unique_mapped_gene_id_pair == 'B,B1'].iloc[0].zscore_on_log2_with_minval, 8
+        ) == round(expected_b, 8)
+
+        expected_a = (math.log(4 + 0.001, 2) - 1.0) / 3.0
+        assert round(
+            df[df.unique_mapped_gene_id_pair == 'A,A'].iloc[0].zscore_on_log2_with_minval, 8
+        ) == round(expected_a, 8)
+
+
+class TestZScoreOnLog2WithNoZeroesSql:
+    def test_no_zeroes_zscore_sql_runs_without_error(
+        self, session_id, stats_conn, matrix_genestats
+    ):
+        test_id = '_zs_no_zeroes'
+        input_expvals = f'test{test_id}_data_{session_id}'
+        matrix_id = f'test{test_id}_matrix'
+
+        stats_conn.execute(
+            f"""
+            create temp table {input_expvals} (
+                unique_mapped_gene_id_pair text,
+                mapped_gene_id text,
+                expression_value float
+                );
+            insert into {input_expvals} values
+                ('A,A','A', 4.0),
+                ('B,B1','B',0 ),
+                ('C,C','C', 3.0);
+            insert into {matrix_genestats} values
+                ('{matrix_id}', 'A', 'log2_with_no_zeroes_avg', 1),
+                ('{matrix_id}', 'A', 'log2_with_no_zeroes_stdev_ddof1', 3),
+                ('{matrix_id}', 'B', 'log2_with_no_zeroes_avg', 2),
+                ('{matrix_id}', 'B', 'log2_with_no_zeroes_stdev_ddof1', 4),
+                ('{matrix_id}', 'C', 'log2_with_no_zeroes_avg', 5),
+                ('{matrix_id}', 'C', 'log2_with_no_zeroes_stdev_ddof1', 0);
+
+        """
+        )
+        df = calculate_normalized_log2_no_zeroes_zscores(
+            stats_conn,
+            input_vals=input_expvals,
+            matrix_id=matrix_id,
+            matrix_genestats=matrix_genestats,
+        )
+
+        assert [col for col in df.columns] == [
+            'unique_mapped_gene_id_pair',
+            'zscore_on_log2_with_no_zeroes',
+        ]
+
+        # check expected null result (since stddev is 0) is actually null
+        assert pd.isnull(
+            df[df.unique_mapped_gene_id_pair == 'C,C'].iloc[0].zscore_on_log2_with_no_zeroes
+        )
+        assert pd.isnull(
+            df[df.unique_mapped_gene_id_pair == 'B,B1'].iloc[0].zscore_on_log2_with_no_zeroes
+        )
+
+        # check non-null results are correct
+        expected_a = (math.log(4.0, 2) - 1.0) / 3.0
+        assert round(
+            df[df.unique_mapped_gene_id_pair == 'A,A'].iloc[0].zscore_on_log2_with_no_zeroes, 8
+        ) == round(expected_a, 8)
+
+
 class TestPercentileSql:
     def test_sql_runs_without_error(self, session_id, stats_conn, matrix_expvals):
         test_id = '_perc'
@@ -276,7 +398,8 @@ class TestGetAllStats:
                 ('A','A,A','A', 1.0),
                 ('B1','B,B1','B', 2.0),
                 ('C','C,C','C', 3.0),
-                ('D','D,D','D', 3.0);
+                ('D','D,D','D', 3.0),
+                ('E','E,E','E', 0.0);
             insert into {matrix_quartiles} values
                 ('{matrix_id}', 'A', 1, 2, 3),
                 ('{matrix_id}', 'B', 1, 1, 1),
@@ -297,7 +420,23 @@ class TestGetAllStats:
                 ('{matrix_id}', 'A', 3, 2),
                 ('{matrix_id}', 'B', 2, 0),
                 ('{matrix_id}', 'D', 4, 5);
-        """
+            insert into {matrix_genestats} values
+                ('{matrix_id}', 'A', 'log2_with_minval_avg', 2),
+                ('{matrix_id}', 'A', 'log2_with_minval_stdev_ddof1', 3),
+                ('{matrix_id}', 'A', 'log2_with_no_zeroes_avg', 5),
+                ('{matrix_id}', 'A', 'log2_with_no_zeroes_stdev_ddof1', 7),
+                ('{matrix_id}', 'B', 'log2_with_minval_avg', 3),
+                ('{matrix_id}', 'B', 'log2_with_minval_stdev_ddof1', 4),
+                ('{matrix_id}', 'B', 'log2_with_no_zeroes_avg', 6),
+                ('{matrix_id}', 'B', 'log2_with_no_zeroes_stdev_ddof1', 8),
+                ('{matrix_id}', 'D', 'log2_with_minval_avg', 1),
+                ('{matrix_id}', 'D', 'log2_with_minval_stdev_ddof1', 0),
+                ('{matrix_id}', 'D', 'log2_with_no_zeroes_avg', 5),
+                ('{matrix_id}', 'D', 'log2_with_no_zeroes_stdev_ddof1', 0),
+                ('{matrix_id}', 'E', 'log2_with_minval_avg', 2),
+                ('{matrix_id}', 'E', 'log2_with_minval_stdev_ddof1', 3),
+                ('{matrix_id}', 'E', 'log2_with_no_zeroes_avg', 5),
+                ('{matrix_id}', 'E', 'log2_with_no_zeroes_stdev_ddof1', 7); """
         )
         df = get_all_stats(
             conn=stats_conn,
@@ -309,8 +448,8 @@ class TestGetAllStats:
             matrix_genestats=matrix_genestats,
         )
 
-        assert df.shape[0] == 4
-        assert [col for col in df.columns] == [
+        assert df.shape[0] == 5
+        expected_columns = [
             'input_gene_id',
             'mapped_gene_id',
             'unique_mapped_gene_id_pair',
@@ -318,9 +457,11 @@ class TestGetAllStats:
             'kiqr',
             'percentile',
             'zscore',
-            'zscore_on_log2_with_minval',
             'zscore_on_log2_with_no_zeroes',
+            'zscore_on_log2_with_minval',
         ]
+        assert [col in expected_columns for col in df.columns]
+        assert [col in df.columns for col in expected_columns]
 
         # check that all values expected to be null, are null
         assert df[df.mapped_gene_id == 'A'].iloc[0].kiqr == -0.5
@@ -337,6 +478,38 @@ class TestGetAllStats:
         assert pd.isnull(df[df.mapped_gene_id == 'B'].iloc[0].zscore)
         assert pd.isnull(df[df.mapped_gene_id == 'C'].iloc[0].zscore)
         assert df[df.mapped_gene_id == 'D'].iloc[0].zscore == -0.2
+
+        mv_expected_a = round((math.log(1 + 0.001, 2) - 2) / 3, 8)
+        mv_expected_b = round((math.log(2 + 0.001, 2) - 3) / 4, 8)
+        mv_expected_e = round((math.log(0 + 0.001, 2) - 2) / 3, 8)
+        assert (
+            round(df[df.mapped_gene_id == 'A'].iloc[0].zscore_on_log2_with_minval, 8)
+            == mv_expected_a
+        )
+        assert (
+            round(df[df.mapped_gene_id == 'B'].iloc[0].zscore_on_log2_with_minval, 8)
+            == mv_expected_b
+        )
+        assert pd.isnull(df[df.mapped_gene_id == 'C'].iloc[0].zscore_on_log2_with_minval)
+        assert pd.isnull(df[df.mapped_gene_id == 'D'].iloc[0].zscore_on_log2_with_minval)
+        assert (
+            round(df[df.mapped_gene_id == 'E'].iloc[0].zscore_on_log2_with_minval, 8)
+            == mv_expected_e
+        )
+
+        nz_expected_a = round((math.log(1, 2) - 5) / 7, 8)
+        nz_expected_b = round((math.log(2, 2) - 6) / 8, 8)
+        assert (
+            round(df[df.mapped_gene_id == 'A'].iloc[0].zscore_on_log2_with_no_zeroes, 8)
+            == nz_expected_a
+        )
+        assert (
+            round(df[df.mapped_gene_id == 'B'].iloc[0].zscore_on_log2_with_no_zeroes, 8)
+            == nz_expected_b
+        )
+        assert pd.isnull(df[df.mapped_gene_id == 'C'].iloc[0].zscore_on_log2_with_no_zeroes)
+        assert pd.isnull(df[df.mapped_gene_id == 'D'].iloc[0].zscore_on_log2_with_no_zeroes)
+        assert pd.isnull(df[df.mapped_gene_id == 'E'].iloc[0].zscore_on_log2_with_no_zeroes)
 
 
 # be aware that the spearman correlation tests

@@ -166,6 +166,71 @@ def calculate_zscores(
     return pd.DataFrame(results, columns=keys)
 
 
+def calculate_normalized_log2_minval_zscores(
+    conn: sqlalchemy.engine.Connection, input_vals: str, matrix_id: str, matrix_genestats: str
+) -> None:
+    avg = 'log2_with_minval_avg'
+    stdev = 'log2_with_minval_stdev_ddof1'
+    processed_expression_value = """
+        log(2, (expression_value + 0.001)::numeric)::float
+    """
+    zscore_name = 'zscore_on_log2_with_minval'
+    result_proxy = conn.execute(
+        text(
+            CALCULATE_NORMALIZED_ZSCORES.format(
+                input_expvals=input_vals,
+                matrix_genestats=matrix_genestats,
+                processed_expression_value=processed_expression_value,
+            )
+        ),
+        matrix_id=matrix_id,
+        avg=avg,
+        stdev=stdev,
+    )
+    keys = result_proxy.keys()
+    if keys != ['unique_mapped_gene_id_pair', 'zscore']:
+        raise VardbMicroError('unexpected column names in sql results')
+    results = result_proxy.fetchall()
+    df = pd.DataFrame(results, columns=keys)
+    df = df.rename(columns={'zscore': zscore_name})
+    return df
+
+
+def calculate_normalized_log2_no_zeroes_zscores(
+    conn: sqlalchemy.engine.Connection, input_vals: str, matrix_id: str, matrix_genestats: str
+) -> None:
+    avg = 'log2_with_no_zeroes_avg'
+    stdev = 'log2_with_no_zeroes_stdev_ddof1'
+    # note that in psql log(1, base) gives a division by zero error; so we have to check
+    # whether the input = 1 before calling log(input, base)
+    processed_expression_value = """
+        CASE WHEN expression_value = 0.0 THEN null
+        WHEN expression_value is null THEN null
+        WHEN expression_value = 1.0 THEN 0
+        ELSE log(2, (expression_value)::numeric)::float END
+    """
+    zscore_name = 'zscore_on_log2_with_no_zeroes'
+    result_proxy = conn.execute(
+        text(
+            CALCULATE_NORMALIZED_ZSCORES.format(
+                input_expvals=input_vals,
+                matrix_genestats=matrix_genestats,
+                processed_expression_value=processed_expression_value,
+            )
+        ),
+        matrix_id=matrix_id,
+        avg=avg,
+        stdev=stdev,
+    )
+    keys = result_proxy.keys()
+    if keys != ['unique_mapped_gene_id_pair', 'zscore']:
+        raise VardbMicroError('unexpected column names in sql results')
+    results = result_proxy.fetchall()
+    df = pd.DataFrame(results, columns=keys)
+    df = df.rename(columns={'zscore': zscore_name})
+    return df
+
+
 def calculate_normalized_zscores(
     conn: sqlalchemy.engine.Connection,
     input_vals: str,
@@ -199,11 +264,16 @@ def calculate_normalized_zscores(
         """
         zscore_name = 'zscore_on_log2_with_minval'
 
+    # TODO: psql gives division by zero error for log(1,2). is this expected??
+    # TODO in fast for all log(1, x) sql gives this error. handle this in the microservice loader
     else:  # normalization_type == 'no_zeroes':
         avg = 'log2_with_no_zeroes_avg'
         stdev = 'log2_with_no_zeroes_stdev_ddof1'
         processed_expression_value = """
-            CASE WHEN expression_value = 0 THEN null ELSE log(expression_value::numeric, 2)::float END
+            CASE WHEN expression_value = 0.0 THEN null
+            WHEN expression_value is null THEN null
+            WHEN expression_value = 1.0 THEN 0
+            ELSE log((expression_value)::numeric, 2) END
         """
         zscore_name = 'zscore_on_log2_with_no_zeroes'
     result_proxy = conn.execute(
@@ -290,25 +360,17 @@ def get_all_stats(
 
     df = df.merge(zscores, how='left', on='unique_mapped_gene_id_pair')
 
-    log2_zscores_with_minvals = calculate_normalized_zscores(
-        conn=conn,
-        input_vals=input_vals,
-        matrix_id=matrix_id,
-        matrix_genestats=matrix_genestats,
-        normalization_type='minval',
-    )
-
-    df = df.merge(log2_zscores_with_minvals, how='left', on='unique_mapped_gene_id_pair')
-
-    log2_zscores_with_no_zeroes = calculate_normalized_zscores(
-        conn=conn,
-        input_vals=input_vals,
-        matrix_id=matrix_id,
-        matrix_genestats=matrix_genestats,
-        normalization_type='no_zeroes',
+    log2_zscores_with_no_zeroes = calculate_normalized_log2_no_zeroes_zscores(
+        conn=conn, input_vals=input_vals, matrix_id=matrix_id, matrix_genestats=matrix_genestats
     )
 
     df = df.merge(log2_zscores_with_no_zeroes, how='left', on='unique_mapped_gene_id_pair')
+
+    log2_zscores_with_minvals = calculate_normalized_log2_minval_zscores(
+        conn=conn, input_vals=input_vals, matrix_id=matrix_id, matrix_genestats=matrix_genestats
+    )
+
+    df = df.merge(log2_zscores_with_minvals, how='left', on='unique_mapped_gene_id_pair')
 
     return df
 

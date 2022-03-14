@@ -28,14 +28,24 @@ CALCULATE_ZSCORES = """
 
     """
 
+frag = """(
+            (
+                logged_input_expvals.expression_value :: float - genefuncs.expression_value_avg
+            ) / genefuncs.expression_value_stddev::float
+        )
+"""
+
 
 CALCULATE_NORMALIZED_ZSCORES = """
     SELECT
         logged_input_expvals.unique_mapped_gene_id_pair,
-        CASE WHEN genefuncs.expression_value_stddev != 0 THEN (
+        CASE WHEN genefuncs.expression_value_stddev is not null
+            AND genefuncs.expression_value_stddev::float != 0.0
+            AND logged_input_expvals.expression_value is not null THEN
+            (
             (
                 logged_input_expvals.expression_value :: float - genefuncs.expression_value_avg
-            ) / genefuncs.expression_value_stddev
+            ) / genefuncs.expression_value_stddev::float
         ) ELSE NULL END AS zscore
     FROM
         (
@@ -58,9 +68,7 @@ CALCULATE_NORMALIZED_ZSCORES = """
                 matrix_id = :matrix_id
                 and avgs.stat_type = :avg
                 and stddevs.stat_type = :stdev
-        ) as genefuncs on genefuncs.gene_id = logged_input_expvals.mapped_gene_id
-    WHERE
-        logged_input_expvals.mapped_gene_id = genefuncs.gene_id;
+        ) as genefuncs on genefuncs.gene_id = logged_input_expvals.mapped_gene_id;
 
     """
 
