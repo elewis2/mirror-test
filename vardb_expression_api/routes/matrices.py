@@ -23,7 +23,7 @@ from vardb_expression_api.db.stats import (
     calculate_percentile_for_single_gene,
     calculate_zscore_for_single_gene,
     calculate_log2_zscore_with_minvals_for_single_gene,
-    calculate_log2_zscore_with_no_zscores_for_single_gene,
+    calculate_log2_zscore_with_no_zeroes_for_single_gene,
     do_stats_on_input_df,
     do_gene_map_for_single_gene,
     do_stats_on_input_analysis_id,
@@ -631,7 +631,7 @@ def gene_stats_single(body, matrix_id, gene_id):
         log2_zscore_with_minvals = calculate_log2_zscore_with_minvals_for_single_gene(
             conn, matrix_id, gene_id, body['expression_value']
         )
-        log2_zscore_with_no_zeroes = calculate_log2_zscore_with_no_zscores_for_single_gene(
+        log2_zscore_with_no_zeroes = calculate_log2_zscore_with_no_zeroes_for_single_gene(
             conn, matrix_id, gene_id, body['expression_value']
         )
         records = [

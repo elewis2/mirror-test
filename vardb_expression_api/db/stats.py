@@ -590,7 +590,7 @@ def calculate_log2_zscore_with_minvals_for_single_gene(
     return None
 
 
-def calculate_log2_zscore_with_no_zscores_for_single_gene(
+def calculate_log2_zscore_with_no_zeroes_for_single_gene(
     conn: sqlalchemy.engine.Connection,
     matrix_id: str,
     gene_id: str,
