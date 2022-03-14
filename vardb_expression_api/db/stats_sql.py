@@ -28,14 +28,6 @@ CALCULATE_ZSCORES = """
 
     """
 
-frag = """(
-            (
-                logged_input_expvals.expression_value :: float - genefuncs.expression_value_avg
-            ) / genefuncs.expression_value_stddev::float
-        )
-"""
-
-
 CALCULATE_NORMALIZED_ZSCORES = """
     SELECT
         logged_input_expvals.unique_mapped_gene_id_pair,
