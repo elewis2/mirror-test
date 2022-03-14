@@ -33,6 +33,11 @@ def matrix_genes(session_id):
 
 
 @pytest.fixture()
+def matrix_genestats(session_id):
+    return f'{session_id}_matrix_genestats'
+
+
+@pytest.fixture()
 def gene_models(session_id):
     return f'{session_id}_gene_models'
 
@@ -62,6 +67,7 @@ def stats_conn(
     matrix_quartiles,
     stored_expvals,
     matrix_genefuncs,
+    matrix_genestats,
 ):
     with test_app.test_client() as client:
         data = {
@@ -110,6 +116,11 @@ def stats_conn(
                     expression_value_avg float,
                     expression_value_stddev float
                 );
+
+                create temp table {matrix_genestats}
+                (
+                    matrix_id text, gene_id text, stat_type text, stat_value float
+                )
             """
             )
             yield conn
@@ -125,6 +136,7 @@ def prep_db(
     matrix_genes,
     stored_expvals,
     matrix_genefuncs,
+    matrix_genestats,
 ):
 
     # prep gene records
@@ -236,6 +248,7 @@ class TestStatsE2E:
         matrix_quartiles,
         matrix_genefuncs,
         gene_models,
+        matrix_genestats,
         gene_xref,
     ):
         df = pd.DataFrame(columns=['gene_id', 'expression_value'])
@@ -249,6 +262,7 @@ class TestStatsE2E:
             matrix_genefuncs=matrix_genefuncs,
             gene_xref=gene_xref,
             gene_model=gene_models,
+            matrix_genestats=matrix_genestats,
         )
         assert stats.empty
 
@@ -261,6 +275,7 @@ class TestStatsE2E:
         matrix_quartiles,
         matrix_genefuncs,
         gene_models,
+        matrix_genestats,
         gene_xref,
     ):
         df = pd.DataFrame([['A', 1], ['B', 2], ['C', 3]], columns=['gene_id', 'expression_value'])
@@ -274,6 +289,7 @@ class TestStatsE2E:
             matrix_genefuncs=matrix_genefuncs,
             gene_xref=gene_xref,
             gene_model=gene_models,
+            matrix_genestats=matrix_genestats,
         )
         assert stats.percentile.unique().tolist() == [0.0]
         assert stats.unique_mapped_gene_id_pair.tolist() == ['A,A', 'B,B', 'C,C']
@@ -286,6 +302,7 @@ class TestStatsE2E:
         matrix_genes,
         matrix_quartiles,
         matrix_genefuncs,
+        matrix_genestats,
         gene_models,
         gene_xref,
     ):
@@ -300,6 +317,7 @@ class TestStatsE2E:
             matrix_genefuncs=matrix_genefuncs,
             gene_xref=gene_xref,
             gene_model=gene_models,
+            matrix_genestats=matrix_genestats,
         )
 
         assert stats.mapped_gene_id.tolist() == [
@@ -322,6 +340,7 @@ class TestStatsE2E:
         matrix_quartiles,
         matrix_genefuncs,
         gene_models,
+        matrix_genestats,
         gene_xref,
     ):
         df = pd.DataFrame([['A', 1], ['B', 2], ['C', 3]], columns=['gene_id', 'expression_value'])
@@ -335,6 +354,7 @@ class TestStatsE2E:
                 matrix_genefuncs=matrix_genefuncs,
                 matrix_quartiles=matrix_quartiles,
                 gene_xref=gene_xref,
+                matrix_genestats=matrix_genestats,
                 gene_model=gene_models,
             )
             assert True
@@ -350,6 +370,7 @@ class TestStatsE2E:
         matrix_quartiles,
         matrix_genefuncs,
         gene_models,
+        matrix_genestats,
         gene_xref,
         stored_expvals,
     ):
@@ -363,6 +384,7 @@ class TestStatsE2E:
             matrix_genefuncs=matrix_genefuncs,
             gene_model=gene_models,
             rsem_data=stored_expvals,
+            matrix_genestats=matrix_genestats,
             gene_xref=gene_xref,
         )
 

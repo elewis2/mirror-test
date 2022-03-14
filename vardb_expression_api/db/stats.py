@@ -25,12 +25,14 @@ from typing import Dict, List, Optional
 import pandas as pd
 import sqlalchemy
 import uuid
+import math
 from sqlalchemy import text
 from vardb_schema.tables.expression_matrix_tables import (
     ExpressionMatrixCoverageValues,
     ExpressionMatrixQuartiles,
     ExpressionMatrixGenes,
     ExpressionMatrixGeneFunctions,
+    ExpressionMatrixGeneStats,
 )
 from vardb_schema.tables.gene_expression import RSEMGenes
 from vardb_schema.tables.gene_models import GeneCrossReference, GeneModel
@@ -39,9 +41,11 @@ from .stats_sql import (
     CALCULATE_KIQRS,
     CALCULATE_PERCENTILES,
     CALCULATE_ZSCORES,
+    CALCULATE_NORMALIZED_ZSCORES,
     CALCULATE_KIQR_FOR_SINGLE_GENE,
     CALCULATE_PERCENTILE_FOR_SINGLE_GENE,
     CALCULATE_ZSCORE_FOR_SINGLE_GENE,
+    CALCULATE_ZSCORE_WITH_VALS_FROM_GENESTATS_FOR_SINGLE_GENE,
     CALCULATE_SPEARMAN_CORRELATION,
 )
 from .gene_mapping_sql import CREATE_GENE_MAP, GET_GENEMAPPED_INPUT
@@ -162,6 +166,71 @@ def calculate_zscores(
     return pd.DataFrame(results, columns=keys)
 
 
+def calculate_normalized_log2_minval_zscores(
+    conn: sqlalchemy.engine.Connection, input_vals: str, matrix_id: str, matrix_genestats: str
+) -> None:
+    avg = 'log2_with_minval_avg'
+    stdev = 'log2_with_minval_stdev_ddof1'
+    processed_expression_value = """
+        log(2, (expression_value + 0.001)::numeric)::float
+    """
+    zscore_name = 'zscore_on_log2_with_minval'
+    result_proxy = conn.execute(
+        text(
+            CALCULATE_NORMALIZED_ZSCORES.format(
+                input_expvals=input_vals,
+                matrix_genestats=matrix_genestats,
+                processed_expression_value=processed_expression_value,
+            )
+        ),
+        matrix_id=matrix_id,
+        avg=avg,
+        stdev=stdev,
+    )
+    keys = result_proxy.keys()
+    if keys != ['unique_mapped_gene_id_pair', 'zscore']:
+        raise VardbMicroError('unexpected column names in sql results')
+    results = result_proxy.fetchall()
+    df = pd.DataFrame(results, columns=keys)
+    df = df.rename(columns={'zscore': zscore_name})
+    return df
+
+
+def calculate_normalized_log2_no_zeroes_zscores(
+    conn: sqlalchemy.engine.Connection, input_vals: str, matrix_id: str, matrix_genestats: str
+) -> None:
+    avg = 'log2_with_no_zeroes_avg'
+    stdev = 'log2_with_no_zeroes_stdev_ddof1'
+    # note that in psql log(1, base) gives a division by zero error; so we have to check
+    # whether the input = 1 before calling log(input, base)
+    processed_expression_value = """
+        CASE WHEN expression_value = 0.0 THEN null
+        WHEN expression_value is null THEN null
+        WHEN expression_value = 1.0 THEN 0
+        ELSE log(2, (expression_value)::numeric)::float END
+    """
+    zscore_name = 'zscore_on_log2_with_no_zeroes'
+    result_proxy = conn.execute(
+        text(
+            CALCULATE_NORMALIZED_ZSCORES.format(
+                input_expvals=input_vals,
+                matrix_genestats=matrix_genestats,
+                processed_expression_value=processed_expression_value,
+            )
+        ),
+        matrix_id=matrix_id,
+        avg=avg,
+        stdev=stdev,
+    )
+    keys = result_proxy.keys()
+    if keys != ['unique_mapped_gene_id_pair', 'zscore']:
+        raise VardbMicroError('unexpected column names in sql results')
+    results = result_proxy.fetchall()
+    df = pd.DataFrame(results, columns=keys)
+    df = df.rename(columns={'zscore': zscore_name})
+    return df
+
+
 def get_all_stats(
     conn: sqlalchemy.engine.Connection,
     matrix_id: str,
@@ -169,6 +238,7 @@ def get_all_stats(
     matrix_expvals: str = full_name(ExpressionMatrixCoverageValues),
     matrix_quartiles: str = full_name(ExpressionMatrixQuartiles),
     matrix_genefuncs: str = full_name(ExpressionMatrixGeneFunctions),
+    matrix_genestats: str = full_name(ExpressionMatrixGeneStats),
 ) -> List[Dict]:
     """
     Gets a dataframe containing mapped gene ids, kiqrs and percentiles for this matrix and
@@ -223,6 +293,18 @@ def get_all_stats(
     )
 
     df = df.merge(zscores, how='left', on='unique_mapped_gene_id_pair')
+
+    log2_zscores_with_no_zeroes = calculate_normalized_log2_no_zeroes_zscores(
+        conn=conn, input_vals=input_vals, matrix_id=matrix_id, matrix_genestats=matrix_genestats
+    )
+
+    df = df.merge(log2_zscores_with_no_zeroes, how='left', on='unique_mapped_gene_id_pair')
+
+    log2_zscores_with_minvals = calculate_normalized_log2_minval_zscores(
+        conn=conn, input_vals=input_vals, matrix_id=matrix_id, matrix_genestats=matrix_genestats
+    )
+
+    df = df.merge(log2_zscores_with_minvals, how='left', on='unique_mapped_gene_id_pair')
 
     return df
 
@@ -293,6 +375,7 @@ def do_stats_on_input_df(
     matrix_expvals=full_name(ExpressionMatrixCoverageValues),
     matrix_quartiles=full_name(ExpressionMatrixQuartiles),
     matrix_genefuncs=full_name(ExpressionMatrixGeneFunctions),
+    matrix_genestats=full_name(ExpressionMatrixGeneStats),
 ):
     """
     For a provided dataframe containing gene ids and expression values, gets percentile and stats
@@ -320,7 +403,13 @@ def do_stats_on_input_df(
         conn, session_id, matrix_id, raw_input_tablename, matrix_genes, gene_model, gene_xref
     )
     output = get_all_stats(
-        conn, matrix_id, mapped_input_values, matrix_expvals, matrix_quartiles, matrix_genefuncs
+        conn,
+        matrix_id,
+        mapped_input_values,
+        matrix_expvals,
+        matrix_quartiles,
+        matrix_genefuncs,
+        matrix_genestats,
     )
     return output
 
@@ -336,6 +425,7 @@ def do_stats_on_input_analysis_id(
     matrix_quartiles=full_name(ExpressionMatrixQuartiles),
     rsem_data=full_name(RSEMGenes),
     matrix_genefuncs=full_name(ExpressionMatrixGeneFunctions),
+    matrix_genestats=full_name(ExpressionMatrixGeneStats),
 ):
     """
     For a provided rsem analysis_id, gets percentile and stats
@@ -367,7 +457,13 @@ def do_stats_on_input_analysis_id(
         conn, session_id, matrix_id, raw_input_tablename, matrix_genes, gene_model, gene_xref
     )
     output = get_all_stats(
-        conn, matrix_id, mapped_input_values, matrix_expvals, matrix_quartiles, matrix_genefuncs
+        conn,
+        matrix_id,
+        mapped_input_values,
+        matrix_expvals,
+        matrix_quartiles,
+        matrix_genefuncs,
+        matrix_genestats,
     )
     return output
 
@@ -463,6 +559,63 @@ def calculate_zscore_for_single_gene(
         gene_id=gene_id,
     ).fetchall()
     return zscore[0]['zscore']
+
+
+def calculate_log2_zscore_with_minvals_for_single_gene(
+    conn: sqlalchemy.engine.Connection,
+    matrix_id: str,
+    gene_id: str,
+    expression_value: float,
+    matrix_genestats: str = full_name(ExpressionMatrixGeneStats),
+):
+    if expression_value == 0:
+        input_expression_value = 0.001
+    else:
+        input_expression_value = expression_value
+    input_expression_value = math.log(input_expression_value, 2)
+    zscore = conn.execute(
+        text(
+            CALCULATE_ZSCORE_WITH_VALS_FROM_GENESTATS_FOR_SINGLE_GENE.format(
+                matrix_genestats=matrix_genestats
+            )
+        ),
+        stdev_stat_type='log2_with_minval_stdev_ddof1',
+        avg_stat_type='log2_with_minval_avg',
+        input_expression_value=input_expression_value,
+        matrix_id=matrix_id,
+        gene_id=gene_id,
+    ).fetchall()
+    if zscore:
+        return zscore[0]['zscore']
+    return None
+
+
+def calculate_log2_zscore_with_no_zeroes_for_single_gene(
+    conn: sqlalchemy.engine.Connection,
+    matrix_id: str,
+    gene_id: str,
+    expression_value: float,
+    matrix_genestats: str = full_name(ExpressionMatrixGeneStats),
+):
+    if expression_value == 0:
+        return None
+    else:
+        input_expression_value = math.log(expression_value, 2)
+    zscore = conn.execute(
+        text(
+            CALCULATE_ZSCORE_WITH_VALS_FROM_GENESTATS_FOR_SINGLE_GENE.format(
+                matrix_genestats=matrix_genestats
+            )
+        ),
+        stdev_stat_type='log2_with_no_zeroes_stdev_ddof1',
+        avg_stat_type='log2_with_no_zeroes_avg',
+        input_expression_value=input_expression_value,
+        matrix_id=matrix_id,
+        gene_id=gene_id,
+    ).fetchall()
+    if zscore:
+        return zscore[0]['zscore']
+    return zscore
 
 
 def do_gene_map_for_single_gene(
