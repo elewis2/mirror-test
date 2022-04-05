@@ -655,12 +655,27 @@ def do_gene_map_for_single_gene(
 
 
 def get_gene_list_name(conn, matrix_id, analysis_id):
-    gene_list_name = 'adult_differentially_expressed_genes'
+    default_adult_gene_list_name = 'adult_differentially_expressed_genes'
 
     pediatric_projects = ['target', 'profyle', 'pediatric']
     if any([proj in matrix_id for proj in pediatric_projects]):
         return 'peds_differentially_expressed_genes'
-    return gene_list_name
+
+    if matrix_id in [
+        'tcga_brca_er_pos__her2_neg_v10_tpm',
+        'tcga_brca_er_neg__her2_neg_v10_tpm',
+        'tcga_brca_er_pos__her2_pos_v10_tpm',
+        'tcga_brca_er_neg__her2_pos_v10_tpm',
+    ]:
+        return 'tcga_brca_v10_receptor_status_differentially_expressed_genes'
+    if matrix_id in [
+        'tcga_brca_luma_v10_tpm',
+        'tcga_brca_lumb_v10_tpm',
+        'tcga_brca_her2_v10_tpm',
+        'tcga_brca_basal_v10_tpm',
+    ]:
+        return 'tcga_brca_v10_molecular_differentially_expressed_genes'
+    return default_adult_gene_list_name
 
 
 def do_spearman_corr_on_input_analysis_id(
