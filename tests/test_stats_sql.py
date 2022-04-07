@@ -19,370 +19,532 @@ from vardb_expression_api.db.stats import (
     calculate_normalized_log2_minval_zscores,
     calculate_normalized_log2_no_zeroes_zscores,
 )
-from vardb_schema.tools.connection_tools import get_session_id
+
+from vardb_expression_api.routes.matrices import get_session_id
+from .conftest import get_schema_for_test, create_schema_for_test_in_db
 
 
 @pytest.fixture()
 def session_id():
     s_id = get_session_id()
-    return f'stats_sql_test_{s_id}'
+    return f'gt_{s_id}'
 
 
 @pytest.fixture()
-def matrix_expvals(session_id):
-    return f'{session_id}_matrix_expvals'
+def sft(session_id):
+    return get_schema_for_test(session_id)
 
 
 @pytest.fixture()
-def matrix_quartiles(session_id):
-    return f'{session_id}_matrix_quartiles'
-
-
-@pytest.fixture()
-def matrix_genefuncs(session_id):
-    return f'{session_id}_matrix_genefuncs'
-
-
-@pytest.fixture()
-def matrix_genestats(session_id):
-    return f'{session_id}_matrix_genestats'
-
-
-@pytest.fixture()
-def stats_conn(test_app, matrix_expvals, matrix_quartiles, matrix_genefuncs, matrix_genestats):
+def stats_conn(test_app, sft):
+    """creates a connection to the db with the tables needed for tests in this
+    module created as temp tables"""
     with test_app.test_client() as client:
         data = {
             "username": "vardb2_testuser_vardb_only",
             "password": "test",
         }
         # sets up the app context and initializes the db
-        result = client.post('token', json=data)
+        _ = client.post('token', json=data)
 
         with db.Conn() as conn:
-
-            conn.execute(
-                f"""
-                create temp table {matrix_expvals}
-                (
-                    matrix_id text,
-                    gene_id text,
-                    expression_value float,
-                    analysis_id text
-                );
-            """
-            )
-            conn.execute(
-                f"""
-                create temp table {matrix_quartiles}
-                (
-                    matrix_id text,
-                    gene_id text,
-                    expression_value_q1 float,
-                    expression_value_q2 float,
-                    expression_value_q3 float
-                );
-            """
-            )
-            conn.execute(
-                f"""
-                create temp table {matrix_genefuncs}
-                (
-                    matrix_id text,
-                    gene_id text,
-                    expression_value_avg float,
-                    expression_value_stddev float
-                );
-            """
-            )
-
-            conn.execute(
-                f"""
-                create temp table {matrix_genestats}
-                (
-                    matrix_id text,
-                    gene_id text,
-                    stat_type text,
-                    stat_value float
-                );
-            """
-            )
-
+            create_schema_for_test_in_db(conn, sft)
             yield conn
 
 
-class TestKiqrSql:
-    def test_kiqr_sql_runs_without_error(self, session_id, stats_conn, matrix_quartiles):
-        test_id = '_kiqr'
-        input_expvals = f'test{test_id}_data_{session_id}'
-        matrix_id = f'test{test_id}_matrix'
-
-        stats_conn.execute(
+def run_kiqr_sql_test(conn, test_schema, q1, q2, q3, input_val):
+    test_id = get_session_id()
+    input_expvals = f'input_{test_id}'
+    matrix_id = f'matrix_{test_id}'
+    conn.execute(
+        text(
             f"""
-            create temp table {input_expvals} (
-                unique_mapped_gene_id_pair text,
-                mapped_gene_id text,
-                expression_value float
-                );
-            insert into {input_expvals} values
-                ('A,A','A', 2),
-                ('B,B1','B',2.0 ),
-                ('C,C','C', 3.0);
-            insert into {matrix_quartiles} values
-                ('{matrix_id}', 'A', 3, 5, 7),
-                ('{matrix_id}', 'B', 1, 1, 1),
-                ('{matrix_id}', 'C', 0, 0, 0);
+        create temp table {input_expvals} (
+            unique_mapped_gene_id_pair text,
+            mapped_gene_id text,
+            expression_value float
+            );
+        insert into {input_expvals} values
+            ('A,A','A', :input_val);
+        insert into {test_schema.matrix_quartiles} (
+            matrix_id,
+            gene_id,
+            expression_value_q1,
+            expression_value_q2,
+            expression_value_q3
+        ) values
+            (:matrix_id, 'A', :q1, :q2, :q3);
         """
-        )
-        results = stats_conn.execute(
-            text(
-                CALCULATE_KIQRS.format(
-                    input_expvals=input_expvals, matrix_quartiles=matrix_quartiles
-                )
-            ),
-            matrix_id=matrix_id,
-        ).fetchall()
-        assert len(results) == 3
-        df = pd.DataFrame(results, columns=results[0].keys())
+        ),
+        q1=q1,
+        q2=q2,
+        q3=q3,
+        input_val=input_val,
+        matrix_id=matrix_id,
+    )
+    results = conn.execute(
+        text(
+            CALCULATE_KIQRS.format(
+                input_expvals=input_expvals, matrix_quartiles=test_schema.matrix_quartiles
+            )
+        ),
+        matrix_id=matrix_id,
+    ).fetchall()
+    return results
 
+
+class TestKiqrSql:
+    def test_kiqr_sql_runs_without_throwing_error(self, stats_conn, sft):
+        output = run_kiqr_sql_test(stats_conn, sft, 1, 2, 3, 2.5)
+        df = pd.DataFrame(output, columns=output[0].keys())
         assert [col for col in df.columns] == ['unique_mapped_gene_id_pair', 'kiqr']
+        assert not df.empty
 
-        # check expected null results (since thirdq-firstq is 0) are actually null
-        assert pd.isnull(df[df.unique_mapped_gene_id_pair == 'C,C'].iloc[0].kiqr)
-        assert pd.isnull(df[df.unique_mapped_gene_id_pair == 'B,B1'].iloc[0].kiqr)
+    def test_kiqr_sql_correct_on_no_zeroes_in_qs_or_input(self, stats_conn, sft):
+        output = run_kiqr_sql_test(stats_conn, sft, 1, 2, 3, 2.5)
+        df = pd.DataFrame(output, columns=output[0].keys())
+        assert df[df.unique_mapped_gene_id_pair == 'A,A'].iloc[0].kiqr == 0.25
 
-        # check non-null results are correct
-        assert df[df.unique_mapped_gene_id_pair == 'A,A'].iloc[0].kiqr == -0.75
+    def test_kiqr_sql_correct_on_two_zeroes_in_qs(self, stats_conn, sft):
+        output = run_kiqr_sql_test(stats_conn, sft, 0, 0, 3, 2.5)
+        df = pd.DataFrame(output, columns=output[0].keys())
+        assert round(df[df.unique_mapped_gene_id_pair == 'A,A'].iloc[0].kiqr, 3) == 0.833
+
+    def test_kiqr_sql_correct_on_all_zeroes_in_qs(self, stats_conn, sft):
+        output = run_kiqr_sql_test(stats_conn, sft, 0, 0, 0, 2.5)
+        df = pd.DataFrame(output, columns=output[0].keys())
+        assert pd.isnull(df[df.unique_mapped_gene_id_pair == 'A,A'].iloc[0].kiqr)
+
+    def test_kiqr_sql_correct_when_nonzero_q1_equals_q3(self, stats_conn, sft):
+        output = run_kiqr_sql_test(stats_conn, sft, 1, 1, 1, 2.5)
+        df = pd.DataFrame(output, columns=output[0].keys())
+        assert pd.isnull(df[df.unique_mapped_gene_id_pair == 'A,A'].iloc[0].kiqr)
+
+    def test_kiqr_sql_correct_when_input_val_equals_q2(self, stats_conn, sft):
+        output = run_kiqr_sql_test(stats_conn, sft, 1, 2.5, 3, 2.5)
+        df = pd.DataFrame(output, columns=output[0].keys())
+        assert df[df.unique_mapped_gene_id_pair == 'A,A'].iloc[0].kiqr == 0
+
+
+def run_zscore_sql_test(conn, test_schema, avg, stdev, input_val):
+    test_id = get_session_id()
+    input_expvals = f'input_{test_id}'
+    matrix_id = f'matrix_{test_id}'
+    conn.execute(
+        text(
+            f"""
+        create temp table {input_expvals} (
+            unique_mapped_gene_id_pair text,
+            mapped_gene_id text,
+            expression_value float
+            );
+        insert into {input_expvals} values
+            ('A,A','A', :input_val);
+        insert into {test_schema.matrix_genefuncs} (
+            matrix_id, gene_id, expression_value_avg, expression_value_stddev
+        ) values
+            (:matrix_id, 'A', :avg, :stdev),
+            (:matrix_id, 'wrong_gene', :avg + 1, :stdev + 1),
+            (:wrong_matrix_id, 'A', :avg, :stdev);
+        """
+        ),
+        avg=avg,
+        stdev=stdev,
+        input_val=input_val,
+        matrix_id=matrix_id,
+        wrong_matrix_id=f'{matrix_id}_wrong',
+    )
+    results = conn.execute(
+        text(
+            CALCULATE_ZSCORES.format(
+                input_expvals=input_expvals, matrix_genefuncs=test_schema.matrix_genefuncs
+            )
+        ),
+        matrix_id=matrix_id,
+    ).fetchall()
+    return results
 
 
 class TestZScoreSql:
-    def test_zscore_sql_runs_without_error(self, session_id, stats_conn, matrix_genefuncs):
-        test_id = '_zs'
-        input_expvals = f'test{test_id}_data_{session_id}'
-        matrix_id = f'test{test_id}_matrix'
-
-        stats_conn.execute(
-            f"""
-            create temp table {input_expvals} (
-                unique_mapped_gene_id_pair text,
-                mapped_gene_id text,
-                expression_value float
-                );
-            insert into {input_expvals} values
-                ('A,A','A', 4.0),
-                ('B,B1','B',2.0 ),
-                ('C,C','C', 3.0);
-            insert into {matrix_genefuncs} values
-                ('{matrix_id}', 'A', 5, 10),
-                ('{matrix_id}', 'B', 1, 5),
-                ('{matrix_id}', 'C', 2, 0);
-
-        """
-        )
-        results = stats_conn.execute(
-            text(
-                CALCULATE_ZSCORES.format(
-                    input_expvals=input_expvals, matrix_genefuncs=matrix_genefuncs
-                )
-            ),
-            matrix_id=matrix_id,
-        ).fetchall()
-
-        assert len(results) == 3
-        df = pd.DataFrame(results, columns=results[0].keys())
+    def test_zscore_sql_runs_without_throwing_error(self, stats_conn, sft):
+        output = run_zscore_sql_test(stats_conn, sft, 3, 1, 2.5)
+        df = pd.DataFrame(output, columns=output[0].keys())
         assert [col for col in df.columns] == ['unique_mapped_gene_id_pair', 'zscore']
+        assert not df.empty
 
-        # check expected null result (since stddev is 0) is actually null
-        assert pd.isnull(df[df.unique_mapped_gene_id_pair == 'C,C'].iloc[0].zscore)
+    def test_zscore_sql_correct_on_no_zeroes_in_genefuncs_or_input(self, stats_conn, sft):
+        output = run_zscore_sql_test(stats_conn, sft, 3, 1, 2.5)
+        df = pd.DataFrame(output, columns=output[0].keys())
+        assert df[df.unique_mapped_gene_id_pair == 'A,A'].iloc[0].zscore == -0.5
 
-        # check non-null results are correct
-        assert df[df.unique_mapped_gene_id_pair == 'B,B1'].iloc[0].zscore == 0.2
-        assert df[df.unique_mapped_gene_id_pair == 'A,A'].iloc[0].zscore == -0.1
+    def test_zscore_sql_correct_when_avg_is_0(self, stats_conn, sft):
+        output = run_zscore_sql_test(stats_conn, sft, 0, 1, 2.5)
+        df = pd.DataFrame(output, columns=output[0].keys())
+        assert df[df.unique_mapped_gene_id_pair == 'A,A'].iloc[0].zscore == 2.5
+
+    def test_zscore_sql_correct_when_input_val_is_0(self, stats_conn, sft):
+        output = run_zscore_sql_test(stats_conn, sft, 3, 1, 0)
+        df = pd.DataFrame(output, columns=output[0].keys())
+        assert df[df.unique_mapped_gene_id_pair == 'A,A'].iloc[0].zscore == -3.0
+
+    def test_zscore_sql_correct_when_input_val_equals_avg_nonzero(self, stats_conn, sft):
+        output = run_zscore_sql_test(stats_conn, sft, 3, 1, 3)
+        df = pd.DataFrame(output, columns=output[0].keys())
+        assert df[df.unique_mapped_gene_id_pair == 'A,A'].iloc[0].zscore == 0
+
+    def test_zscore_sql_correct_when_stdev_is_0(self, stats_conn, sft):
+        output = run_zscore_sql_test(stats_conn, sft, 1, 0, 2.5)
+        df = pd.DataFrame(output, columns=output[0].keys())
+        assert pd.isnull(df[df.unique_mapped_gene_id_pair == 'A,A'].iloc[0].zscore)
 
 
-class TestZScoreOnLog2WithMinvalsSql:
+def run_zscore_on_log2_with_minvals_sql_test(conn, test_schema, avg, stdev, input_val):
+    test_id = get_session_id()
+    input_expvals = f'input_{test_id}'
+    matrix_id = f'matrix_{test_id}'
+
+    # including the no_zeroes rows means we are also testing to make sure
+    # the sql doesn't pick up unintended values
+    conn.execute(
+        text(
+            f"""
+        create temp table {input_expvals} (
+            unique_mapped_gene_id_pair text,
+            mapped_gene_id text,
+            expression_value float
+            );
+        insert into {input_expvals} values
+            ('A,A','A', :input_val);
+        insert into {test_schema.matrix_genestats} (
+            matrix_id, gene_id, stat_type, stat_value
+        ) values
+            (:matrix_id, 'A', 'log2_with_minval_avg', :avg),
+            (:matrix_id, 'A', 'log2_with_minval_stdev_ddof1', :stdev),
+            (:matrix_id, 'A', 'log2_with_no_zeroes_avg', :wrong_avg),
+            (:matrix_id, 'A', 'log2_with_no_zeroes_stdev_ddof1', :wrong_stdev),
+            (:matrix_id, 'wrong_gene', 'log2_with_minval_avg', :wrong_avg),
+            (:matrix_id, 'wrong_gene', 'log2_with_minval_stdev_ddof1', :wrong_stdev),
+            (:wrong_matrix_id, 'A', 'log2_with_minval_avg', :wrong_avg),
+            (:wrong_matrix_id, 'A', 'log2_with_minval_stdev_ddof1', :wrong_stdev);
+    """
+        ),
+        avg=avg,
+        stdev=stdev,
+        wrong_avg=avg + 1,
+        wrong_stdev=stdev + 1,
+        matrix_id=matrix_id,
+        wrong_matrix_id=f'{matrix_id}_wrong',
+        input_val=input_val,
+    )
+
     # note - testing the function that calls the sql here instead of the raw sql, because
     # some sql is added by the function (ie, the expression to get the log of the input value
     # and the values of stat_type to use to get the right avg and stdev)
-    def test_minvals_zscore_sql_runs_without_error(self, session_id, stats_conn, matrix_genestats):
-        test_id = '_zs_minval'
-        input_expvals = f'test{test_id}_data_{session_id}'
-        matrix_id = f'test{test_id}_matrix'
+    df = calculate_normalized_log2_minval_zscores(
+        conn,
+        input_vals=input_expvals,
+        matrix_id=matrix_id,
+        matrix_genestats=test_schema.matrix_genestats,
+    )
+    return df
 
-        stats_conn.execute(
-            f"""
-            create temp table {input_expvals} (
-                unique_mapped_gene_id_pair text,
-                mapped_gene_id text,
-                expression_value float
-                );
-            insert into {input_expvals} values
-                ('A,A','A', 4.0),
-                ('B,B1','B',0 ),
-                ('C,C','C', 3.0);
-            insert into {matrix_genestats} values
-                ('{matrix_id}', 'A', 'log2_with_minval_avg', 1),
-                ('{matrix_id}', 'A', 'log2_with_minval_stdev_ddof1', 3),
-                ('{matrix_id}', 'B', 'log2_with_minval_avg', 2),
-                ('{matrix_id}', 'B', 'log2_with_minval_stdev_ddof1', 4),
-                ('{matrix_id}', 'C', 'log2_with_minval_avg', 5),
-                ('{matrix_id}', 'C', 'log2_with_minval_stdev_ddof1', 0);
-        """
-        )
 
-        df = calculate_normalized_log2_minval_zscores(
-            stats_conn,
-            input_vals=input_expvals,
-            matrix_id=matrix_id,
-            matrix_genestats=matrix_genestats,
-        )
-        assert df.shape[0] == 3
-
+class TestZScoreOnLog2WithMinvalsSql:
+    def test_minvals_zscore_sql_runs_without_throwing_error(self, stats_conn, sft):
+        df = run_zscore_on_log2_with_minvals_sql_test(stats_conn, sft, 1, 2, 3)
         assert [col for col in df.columns] == [
             'unique_mapped_gene_id_pair',
             'zscore_on_log2_with_minval',
         ]
+        assert not df.empty
 
-        # check expected null result (since stddev is 0) is actually null
-        assert pd.isnull(
-            df[df.unique_mapped_gene_id_pair == 'C,C'].iloc[0].zscore_on_log2_with_minval
+    def test_minvals_zscore_sql_correct_on_no_zeroes_in_genefuncs_or_input(self, stats_conn, sft):
+        input_val = 3
+        avg = 1
+        stdev = 2
+        expected_output = round((math.log(input_val + 0.001, 2) - avg) / stdev, 6)
+        df = run_zscore_on_log2_with_minvals_sql_test(stats_conn, sft, avg, stdev, input_val)
+        assert (
+            round(df[df.unique_mapped_gene_id_pair == 'A,A'].iloc[0].zscore_on_log2_with_minval, 6)
+            == expected_output
         )
 
-        # check non-null results are correct
-        expected_b = (math.log(0 + 0.001, 2) - 2.0) / 4.0
-        assert round(
-            df[df.unique_mapped_gene_id_pair == 'B,B1'].iloc[0].zscore_on_log2_with_minval, 8
-        ) == round(expected_b, 8)
+    def test_minvals_zscore_sql_returns_null_when_stdev_is_0(self, stats_conn, sft):
+        input_val = 3
+        avg = 1
+        stdev = 0
+        df = run_zscore_on_log2_with_minvals_sql_test(stats_conn, sft, avg, stdev, input_val)
+        assert pd.isnull(
+            df[df.unique_mapped_gene_id_pair == 'A,A'].iloc[0].zscore_on_log2_with_minval
+        )
 
-        expected_a = (math.log(4 + 0.001, 2) - 1.0) / 3.0
-        assert round(
-            df[df.unique_mapped_gene_id_pair == 'A,A'].iloc[0].zscore_on_log2_with_minval, 8
-        ) == round(expected_a, 8)
+    def test_minvals_zscore_sql_returns_null_when_input_val_is_0(self, stats_conn, sft):
+        input_val = 0
+        avg = 1
+        stdev = 3
+        expected_output = round((math.log(input_val + 0.001, 2) - avg) / stdev, 6)
+        df = run_zscore_on_log2_with_minvals_sql_test(stats_conn, sft, avg, stdev, input_val)
+        assert (
+            round(df[df.unique_mapped_gene_id_pair == 'A,A'].iloc[0].zscore_on_log2_with_minval, 6)
+            == expected_output
+        )
+
+    def test_minvals_zscore_sql_returns_null_when_input_val_is_close_to_0(self, stats_conn, sft):
+        input_val = 1 ** 10 ** -18
+        avg = 1
+        stdev = 3
+        expected_output = round((math.log(input_val + 0.001, 2) - avg) / stdev, 6)
+        df = run_zscore_on_log2_with_minvals_sql_test(stats_conn, sft, avg, stdev, input_val)
+        assert (
+            round(df[df.unique_mapped_gene_id_pair == 'A,A'].iloc[0].zscore_on_log2_with_minval, 6)
+            == expected_output
+        )
+
+
+def run_zscore_on_log2_with_no_zeroes_sql_test(conn, test_schema, avg, stdev, input_val):
+    test_id = get_session_id()
+    input_expvals = f'input_{test_id}'
+    matrix_id = f'matrix_{test_id}'
+
+    # including the minvals rows means we are also testing to make sure
+    # the sql doesn't pick up unintended values
+    conn.execute(
+        text(
+            f"""
+        create temp table {input_expvals} (
+            unique_mapped_gene_id_pair text,
+            mapped_gene_id text,
+            expression_value float
+            );
+        insert into {input_expvals} values
+            ('A,A','A', :input_val);
+        insert into {test_schema.matrix_genestats} (
+            matrix_id, gene_id, stat_type, stat_value
+        ) values
+            (:matrix_id, 'A', 'log2_with_minval_avg', :wrong_avg),
+            (:matrix_id, 'A', 'log2_with_minval_stdev_ddof1', :wrong_stdev),
+            (:matrix_id, 'A', 'log2_with_no_zeroes_avg', :avg),
+            (:matrix_id, 'A', 'log2_with_no_zeroes_stdev_ddof1', :stdev),
+            (:matrix_id, 'wrong_gene', 'log2_with_no_zeroes_avg', :wrong_avg),
+            (:matrix_id, 'wrong_gene', 'log2_with_no_zeroes_stdev_ddof1', :wrong_stdev),
+            (:wrong_matrix_id, 'A', 'log2_with_no_zeroes_avg', :wrong_avg),
+            (:wrong_matrix_id, 'A', 'log2_with_no_zeroes_stdev_ddof1', :wrong_stdev);
+    """
+        ),
+        avg=avg,
+        stdev=stdev,
+        wrong_avg=avg + 1,
+        wrong_stdev=stdev + 1,
+        matrix_id=matrix_id,
+        wrong_matrix_id=f'{matrix_id}_wrong',
+        input_val=input_val,
+    )
+
+    # note - testing the function that calls the sql here instead of the raw sql, because
+    # some sql is added by the function (ie, the expression to get the log of the input value
+    # and the values of stat_type to use to get the right avg and stdev)
+    df = calculate_normalized_log2_no_zeroes_zscores(
+        conn,
+        input_vals=input_expvals,
+        matrix_id=matrix_id,
+        matrix_genestats=test_schema.matrix_genestats,
+    )
+    return df
 
 
 class TestZScoreOnLog2WithNoZeroesSql:
-    def test_no_zeroes_zscore_sql_runs_without_error(
-        self, session_id, stats_conn, matrix_genestats
-    ):
-        test_id = '_zs_no_zeroes'
-        input_expvals = f'test{test_id}_data_{session_id}'
-        matrix_id = f'test{test_id}_matrix'
-
-        stats_conn.execute(
-            f"""
-            create temp table {input_expvals} (
-                unique_mapped_gene_id_pair text,
-                mapped_gene_id text,
-                expression_value float
-                );
-            insert into {input_expvals} values
-                ('A,A','A', 4.0),
-                ('B,B1','B',0 ),
-                ('C,C','C', 3.0);
-            insert into {matrix_genestats} values
-                ('{matrix_id}', 'A', 'log2_with_no_zeroes_avg', 1),
-                ('{matrix_id}', 'A', 'log2_with_no_zeroes_stdev_ddof1', 3),
-                ('{matrix_id}', 'B', 'log2_with_no_zeroes_avg', 2),
-                ('{matrix_id}', 'B', 'log2_with_no_zeroes_stdev_ddof1', 4),
-                ('{matrix_id}', 'C', 'log2_with_no_zeroes_avg', 5),
-                ('{matrix_id}', 'C', 'log2_with_no_zeroes_stdev_ddof1', 0);
-
-        """
-        )
-        df = calculate_normalized_log2_no_zeroes_zscores(
-            stats_conn,
-            input_vals=input_expvals,
-            matrix_id=matrix_id,
-            matrix_genestats=matrix_genestats,
-        )
-
+    def test_nozeroes_zscore_sql_runs_without_throwing_error(self, stats_conn, sft):
+        df = run_zscore_on_log2_with_no_zeroes_sql_test(stats_conn, sft, 1, 2, 3)
         assert [col for col in df.columns] == [
             'unique_mapped_gene_id_pair',
             'zscore_on_log2_with_no_zeroes',
         ]
+        assert not df.empty
 
-        # check expected null result (since stddev is 0) is actually null
-        assert pd.isnull(
-            df[df.unique_mapped_gene_id_pair == 'C,C'].iloc[0].zscore_on_log2_with_no_zeroes
+    def test_nozeroes_zscore_sql_correct_on_no_zeroes_in_genefuncs_or_input(self, stats_conn, sft):
+        input_val = 3
+        avg = 1
+        stdev = 2
+        expected_output = round((math.log(input_val, 2) - avg) / stdev, 6)
+        df = run_zscore_on_log2_with_no_zeroes_sql_test(stats_conn, sft, avg, stdev, input_val)
+        assert (
+            round(
+                df[df.unique_mapped_gene_id_pair == 'A,A'].iloc[0].zscore_on_log2_with_no_zeroes, 6
+            )
+            == expected_output
         )
+
+    def test_nozeroes_zscore_sql_is_null_when_stdev_is_0(self, stats_conn, sft):
+        input_val = 3
+        avg = 1
+        stdev = 0
+        df = run_zscore_on_log2_with_no_zeroes_sql_test(stats_conn, sft, avg, stdev, input_val)
         assert pd.isnull(
-            df[df.unique_mapped_gene_id_pair == 'B,B1'].iloc[0].zscore_on_log2_with_no_zeroes
+            df[df.unique_mapped_gene_id_pair == 'A,A'].iloc[0].zscore_on_log2_with_no_zeroes
         )
 
-        # check non-null results are correct
-        expected_a = (math.log(4.0, 2) - 1.0) / 3.0
-        assert round(
-            df[df.unique_mapped_gene_id_pair == 'A,A'].iloc[0].zscore_on_log2_with_no_zeroes, 8
-        ) == round(expected_a, 8)
+    def test_nozeroes_zscore_sql_is_null_when_input_val_is_0(self, stats_conn, sft):
+        input_val = 0
+        avg = 1
+        stdev = 3
+        df = run_zscore_on_log2_with_no_zeroes_sql_test(stats_conn, sft, avg, stdev, input_val)
+        assert pd.isnull(
+            df[df.unique_mapped_gene_id_pair == 'A,A'].iloc[0].zscore_on_log2_with_no_zeroes
+        )
+
+    def test_nozeroes_zscore_sql_is_null_when_stdev_and_inputval_are_0(self, stats_conn, sft):
+        input_val = 0
+        avg = 1
+        stdev = 0
+        df = run_zscore_on_log2_with_no_zeroes_sql_test(stats_conn, sft, avg, stdev, input_val)
+        assert pd.isnull(
+            df[df.unique_mapped_gene_id_pair == 'A,A'].iloc[0].zscore_on_log2_with_no_zeroes
+        )
+
+    def test_nozeroes_zscore_sql_is_null_when_inputval_is_close_to_0(self, stats_conn, sft):
+        input_val = 1 * (10 ** -18)
+        avg = 1
+        stdev = 3
+        df = run_zscore_on_log2_with_no_zeroes_sql_test(stats_conn, sft, avg, stdev, input_val)
+        assert pd.isnull(
+            df[df.unique_mapped_gene_id_pair == 'A,A'].iloc[0].zscore_on_log2_with_no_zeroes
+        )
 
 
-class TestPercentileSql:
-    def test_sql_runs_without_error(self, session_id, stats_conn, matrix_expvals):
-        test_id = '_perc'
-        input_expvals = f'test{test_id}_data_{session_id}'
-        matrix_id = f'test{test_id}_matrix'
-
-        stats_conn.execute(
+def run_percentile_sql_test(conn, test_schema, matrix_vals, input_val):
+    test_id = get_session_id()
+    input_expvals = f'input_{test_id}'
+    matrix_id = f'matrix_{test_id}'
+    conn.execute(
+        text(
             f"""
-            create temp table {input_expvals} (
-                unique_mapped_gene_id_pair text,
-                mapped_gene_id text,
-                expression_value float
-                );
-            insert into {input_expvals} values
-                ('A,A','A', 5.0),
-                ('B,B1','B',5.0 ),
-                ('C,C','C', 89.3);
-            insert into {matrix_expvals} values
-                ('{matrix_id}', 'A', 1),
-                ('{matrix_id}', 'A', 2),
-                ('{matrix_id}', 'A', 3),
-                ('{matrix_id}', 'A', 4),
-                ('{matrix_id}', 'A', 5),
-
-                ('{matrix_id}', 'B', 1),
-                ('{matrix_id}', 'B', 2),
-                ('{matrix_id}', 'B', 3),
-                ('{matrix_id}', 'B', 6),
-                ('{matrix_id}', 'B', 3),
-
-                ('{matrix_id}', 'C', 16.6),
-                ('{matrix_id}', 'C', 99.5),
-                ('{matrix_id}', 'C', 233.2),
-                ('{matrix_id}', 'C', 42.42),
-                ('{matrix_id}', 'C', 151);
+        create temp table {input_expvals} (
+            unique_mapped_gene_id_pair text,
+            mapped_gene_id text,
+            expression_value float
+            );
+        insert into {input_expvals} values
+            ('A,A','A', :input_val);
         """
-        )
-        results = stats_conn.execute(
+        ),
+        input_val=input_val,
+    )
+    for val in matrix_vals:
+        conn.execute(
             text(
-                CALCULATE_PERCENTILES.format(
-                    input_expvals=input_expvals, matrix_expvals=matrix_expvals
-                )
+                f"""
+            insert into {test_schema.matrix_expvals} (matrix_id, gene_id, expression_value) values
+            (:matrix_id, 'A', :val);
+            insert into {test_schema.matrix_expvals} (matrix_id, gene_id, expression_value) values
+            (:matrix_id, 'wrong_gene', :val+1);
+            insert into {test_schema.matrix_expvals} (matrix_id, gene_id, expression_value) values
+            ('wrong_matrix', 'A', :val+2);
+        """
             ),
+            val=val,
             matrix_id=matrix_id,
-        ).fetchall()
-        assert len(results) == 3
-        df = pd.DataFrame(results, columns=results[0].keys())
+        )
+    results = conn.execute(
+        text(
+            CALCULATE_PERCENTILES.format(
+                input_expvals=input_expvals, matrix_expvals=test_schema.matrix_expvals
+            )
+        ),
+        matrix_id=matrix_id,
+    ).fetchall()
+    return results
+
+
+# tests where all values are zero,
+#  tests where all values are the same,
+# tests where input val is higher
+# than or lower than all values,
+# tests where input val is zero when all vals are zero
+# tests where no vals in matrix
+class TestPercentileSql:
+    def test_percentile_sql_runs_without_throwing_error(self, stats_conn, sft):
+        input_val = 5
+        expvals = [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+        ]
+        output = run_percentile_sql_test(stats_conn, sft, expvals, input_val)
+        df = pd.DataFrame(output, columns=output[0].keys())
         assert [col for col in df.columns] == ['unique_mapped_gene_id_pair', 'percentile']
+        assert not df.empty
 
-        expected_a_perc = percentileofscore([1, 2, 3, 4, 5], 5.0, kind='mean')
-        expected_b_perc = percentileofscore([1, 2, 3, 6, 3], 5.0, kind='mean')
-        expected_c_perc = percentileofscore([16.6, 99.5, 233.2, 42.42, 151], 89.3, kind='mean')
+    def test_percentile_sql_correct_on_no_zeroes_in_genefuncs_or_input(self, stats_conn, sft):
+        input_val = 5
+        expvals = [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+        ]
+        expected_output = percentileofscore(expvals, input_val, kind='mean')
+        output = run_percentile_sql_test(stats_conn, sft, expvals, input_val)
+        df = pd.DataFrame(output, columns=output[0].keys())
+        assert df[df.unique_mapped_gene_id_pair == 'A,A'].iloc[0].percentile == expected_output
 
-        assert df[df.unique_mapped_gene_id_pair == 'A,A'].iloc[0].percentile == expected_a_perc
-        assert df[df.unique_mapped_gene_id_pair == 'B,B1'].iloc[0].percentile == expected_b_perc
-        assert df[df.unique_mapped_gene_id_pair == 'C,C'].iloc[0].percentile == expected_c_perc
+    def test_percentile_sql_correct_when_all_vals_are_0(self, stats_conn, sft):
+        input_val = 5
+        expvals = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+        expected_output = percentileofscore(expvals, input_val, kind='mean')
+        output = run_percentile_sql_test(stats_conn, sft, expvals, input_val)
+        df = pd.DataFrame(output, columns=output[0].keys())
+        assert df[df.unique_mapped_gene_id_pair == 'A,A'].iloc[0].percentile == expected_output
+
+    def test_percentile_sql_correct_when_all_input_val_is_0(self, stats_conn, sft):
+        input_val = 0
+        expvals = [1, 2, 3, 4, 5, 6, 7]
+        expected_output = percentileofscore(expvals, input_val, kind='mean')
+        output = run_percentile_sql_test(stats_conn, sft, expvals, input_val)
+        df = pd.DataFrame(output, columns=output[0].keys())
+        assert df[df.unique_mapped_gene_id_pair == 'A,A'].iloc[0].percentile == expected_output
+
+    def test_percentile_sql_correct_when_all_input_val_is_0_and_matrix_vals_are_0(
+        self, stats_conn, sft
+    ):
+        input_val = 0
+        expvals = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+        expected_output = percentileofscore(expvals, input_val, kind='mean')
+        output = run_percentile_sql_test(stats_conn, sft, expvals, input_val)
+        df = pd.DataFrame(output, columns=output[0].keys())
+        assert df[df.unique_mapped_gene_id_pair == 'A,A'].iloc[0].percentile == expected_output
+
+    def test_percentile_sql_correct_when_input_val_is_0_and_matrix_vals_are_mostly_0(
+        self, stats_conn, sft
+    ):
+        input_val = 5
+        expvals = [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 2]
+        expected_output = percentileofscore(expvals, input_val, kind='mean')
+        output = run_percentile_sql_test(stats_conn, sft, expvals, input_val)
+        df = pd.DataFrame(output, columns=output[0].keys())
+        assert df[df.unique_mapped_gene_id_pair == 'A,A'].iloc[0].percentile == expected_output
+
+    def test_percentile_sql_correct_when_input_val_equals_matrix_vals(self, stats_conn, sft):
+        input_val = 5
+        expvals = [5, 5, 5, 5, 5, 5, 5, 1, 1, 2]
+        expected_output = percentileofscore(expvals, input_val, kind='mean')
+        output = run_percentile_sql_test(stats_conn, sft, expvals, input_val)
+        df = pd.DataFrame(output, columns=output[0].keys())
+        assert df[df.unique_mapped_gene_id_pair == 'A,A'].iloc[0].percentile == expected_output
 
 
 class TestGetAllStats:
-    def test_sql_runs_without_error(
-        self,
-        session_id,
-        stats_conn,
-        matrix_quartiles,
-        matrix_expvals,
-        matrix_genefuncs,
-        matrix_genestats,
-    ):
+    def test_sql_runs_without_error(self, session_id, stats_conn, sft):
         test_id = '_all'
         matrix_id = f'test{test_id}_matrix'
         input_expvals = f'test{test_id}_inputs_{session_id}'
@@ -400,11 +562,19 @@ class TestGetAllStats:
                 ('C','C,C','C', 3.0),
                 ('D','D,D','D', 3.0),
                 ('E','E,E','E', 0.0);
-            insert into {matrix_quartiles} values
+            insert into {sft.matrix_quartiles} (
+                matrix_id,
+                gene_id,
+                expression_value_q1,
+                expression_value_q2,
+                expression_value_q3
+            ) values
                 ('{matrix_id}', 'A', 1, 2, 3),
                 ('{matrix_id}', 'B', 1, 1, 1),
                 ('{matrix_id}', 'C', 0, 0, 0);
-            insert into {matrix_expvals} values
+            insert into {sft.matrix_expvals} (
+                matrix_id, gene_id, expression_value
+            ) values
                 ('{matrix_id}', 'A', 1),
                 ('{matrix_id}', 'A', 2),
                 ('{matrix_id}', 'A', 3),
@@ -416,11 +586,15 @@ class TestGetAllStats:
                 ('{matrix_id}', 'C', 3),
                 ('{matrix_id}', 'C', 2),
                 ('{matrix_id}', 'C', 1);
-            insert into {matrix_genefuncs} values
+            insert into {sft.matrix_genefuncs} (
+                matrix_id, gene_id, expression_value_avg, expression_value_stddev
+            ) values
                 ('{matrix_id}', 'A', 3, 2),
                 ('{matrix_id}', 'B', 2, 0),
                 ('{matrix_id}', 'D', 4, 5);
-            insert into {matrix_genestats} values
+            insert into {sft.matrix_genestats} (
+                matrix_id, gene_id, stat_type, stat_value
+            ) values
                 ('{matrix_id}', 'A', 'log2_with_minval_avg', 2),
                 ('{matrix_id}', 'A', 'log2_with_minval_stdev_ddof1', 3),
                 ('{matrix_id}', 'A', 'log2_with_no_zeroes_avg', 5),
@@ -442,10 +616,10 @@ class TestGetAllStats:
             conn=stats_conn,
             matrix_id=matrix_id,
             input_vals=input_expvals,
-            matrix_expvals=matrix_expvals,
-            matrix_quartiles=matrix_quartiles,
-            matrix_genefuncs=matrix_genefuncs,
-            matrix_genestats=matrix_genestats,
+            matrix_expvals=sft.matrix_expvals,
+            matrix_quartiles=sft.matrix_quartiles,
+            matrix_genefuncs=sft.matrix_genefuncs,
+            matrix_genestats=sft.matrix_genestats,
         )
 
         assert df.shape[0] == 5
@@ -530,7 +704,7 @@ SPEARMAN_ANALYSIS_DATA = {
 
 
 @pytest.fixture()
-def spearman_calcs_df(session_id, stats_conn, matrix_expvals):
+def spearman_calcs_df(session_id, stats_conn, sft):
     test_id = 'sc'
     input_expvals = f'test_{test_id}_data_{session_id}'
     matrix_id = f'test_{test_id}_matrix'
@@ -558,14 +732,14 @@ def spearman_calcs_df(session_id, stats_conn, matrix_expvals):
         for val in range(0, len(analysis)):
             stats_conn.execute(
                 f"""
-            insert into {matrix_expvals} (matrix_id, gene_id, expression_value, analysis_id) values
+            insert into {sft.matrix_expvals} (matrix_id, gene_id, expression_value, analysis_id) values
                 ('{matrix_id}', 'gene_{val}', {analysis[val]}, '{analysis_id}');
                 """
             )
     results = stats_conn.execute(
         text(
             CALCULATE_SPEARMAN_CORRELATION.format(
-                input_expvals=input_expvals, matrix_expvals=matrix_expvals
+                input_expvals=input_expvals, matrix_expvals=sft.matrix_expvals
             )
         ),
         matrix_id=matrix_id,
