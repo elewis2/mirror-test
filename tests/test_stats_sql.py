@@ -456,12 +456,6 @@ def run_percentile_sql_test(conn, test_schema, matrix_vals, input_val):
     return results
 
 
-# tests where all values are zero,
-#  tests where all values are the same,
-# tests where input val is higher
-# than or lower than all values,
-# tests where input val is zero when all vals are zero
-# tests where no vals in matrix
 class TestPercentileSql:
     def test_percentile_sql_runs_without_throwing_error(self, stats_conn, sft):
         input_val = 5
