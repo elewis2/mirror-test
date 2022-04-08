@@ -237,7 +237,7 @@ def run_zscore_on_log2_with_minvals_sql_test(conn, test_schema, avg, stdev, inpu
         input_val=input_val,
     )
 
-    # note - testing the function that calls the sql here instead of the raw sql, because
+    # testing the function that calls the sql here instead of the raw sql, because
     # some sql is added by the function (ie, the expression to get the log of the input value
     # and the values of stat_type to use to get the right avg and stdev)
     df = calculate_normalized_log2_minval_zscores(
