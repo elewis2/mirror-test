@@ -290,7 +290,7 @@ class TestZScoreOnLog2WithMinvalsSql:
         )
 
     def test_minvals_zscore_sql_returns_null_when_input_val_is_close_to_0(self, stats_conn, sft):
-        input_val = 1 ** 10 ** -18
+        input_val = 1**10**-18
         avg = 1
         stdev = 3
         expected_output = round((math.log(input_val + 0.001, 2) - avg) / stdev, 6)
@@ -403,7 +403,7 @@ class TestZScoreOnLog2WithNoZeroesSql:
 
     @pytest.mark.skip()  # need to implement this behaviour still
     def test_nozeroes_zscore_sql_is_null_when_inputval_is_close_to_0(self, stats_conn, sft):
-        input_val = 1 * (10 ** -18)
+        input_val = 1 * (10**-18)
         avg = 1
         stdev = 3
         df = run_zscore_on_log2_with_no_zeroes_sql_test(stats_conn, sft, avg, stdev, input_val)
