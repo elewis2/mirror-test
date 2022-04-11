@@ -22,6 +22,8 @@ from vardb_expression_api.db.stats import (
     calculate_kiqr_for_single_gene,
     calculate_percentile_for_single_gene,
     calculate_zscore_for_single_gene,
+    calculate_log2_zscore_with_minvals_for_single_gene,
+    calculate_log2_zscore_with_no_zeroes_for_single_gene,
     do_stats_on_input_df,
     do_gene_map_for_single_gene,
     do_stats_on_input_analysis_id,
@@ -424,6 +426,12 @@ def get_qc_values_for_matrix(matrix_id, cohort_id):
                 'first_quartile_zscore',
                 'median_zscore',
                 'third_quartile_zscore',
+                'first_quartile_zscore_on_log2_with_minval',
+                'median_zscore_on_log2_with_minval',
+                'third_quartile_zscore_on_log2_with_minval',
+                'first_quartile_zscore_on_log2_with_no_zeroes',
+                'median_zscore_on_log2_with_no_zeroes',
+                'third_quartile_zscore_on_log2_with_no_zeroes',
                 'other',
             ]:
                 qc_type_df = orig_df[orig_df['qc_type'] == qc_type]
@@ -620,7 +628,21 @@ def gene_stats_single(body, matrix_id, gene_id):
         zscore = calculate_zscore_for_single_gene(
             conn, matrix_id, gene_id, body['expression_value']
         )
-        records = [{"percentile": percentile, "kiqr": kiqr, "zscore": zscore}]
+        log2_zscore_with_minvals = calculate_log2_zscore_with_minvals_for_single_gene(
+            conn, matrix_id, gene_id, body['expression_value']
+        )
+        log2_zscore_with_no_zeroes = calculate_log2_zscore_with_no_zeroes_for_single_gene(
+            conn, matrix_id, gene_id, body['expression_value']
+        )
+        records = [
+            {
+                "percentile": percentile,
+                "kiqr": kiqr,
+                "zscore": zscore,
+                "log2_zscore_with_minvals": log2_zscore_with_minvals,
+                "log2_zscore_with_no_zeroes": log2_zscore_with_no_zeroes,
+            }
+        ]
         usage_notices = get_usage_notices(conn, matrix_id)
         return db.jsonify({"result": {"usage_notices": usage_notices, "records": records}})
 

@@ -28,6 +28,42 @@ CALCULATE_ZSCORES = """
 
     """
 
+CALCULATE_NORMALIZED_ZSCORES = """
+    SELECT
+        logged_input_expvals.unique_mapped_gene_id_pair,
+        CASE WHEN genefuncs.expression_value_stddev is not null
+            AND genefuncs.expression_value_stddev::float != 0.0
+            AND logged_input_expvals.expression_value is not null THEN
+            (
+            (
+                logged_input_expvals.expression_value :: float - genefuncs.expression_value_avg
+            ) / genefuncs.expression_value_stddev::float
+        ) ELSE NULL END AS zscore
+    FROM
+        (
+            select mapped_gene_id,
+            unique_mapped_gene_id_pair,
+            {processed_expression_value} as expression_value
+            from
+            {input_expvals}
+        ) as logged_input_expvals
+        join
+        (
+            SELECT
+                gene_id,
+                avgs.stat_value as expression_value_avg,
+                stddevs.stat_value as expression_value_stddev
+            FROM
+                {matrix_genestats} avgs
+                join {matrix_genestats} stddevs using (matrix_id, gene_id)
+            WHERE
+                matrix_id = :matrix_id
+                and avgs.stat_type = :avg
+                and stddevs.stat_type = :stdev
+        ) as genefuncs on genefuncs.gene_id = logged_input_expvals.mapped_gene_id;
+
+    """
+
 
 CALCULATE_KIQRS = """
     SELECT
@@ -96,6 +132,22 @@ CALCULATE_ZSCORE_FOR_SINGLE_GENE = """
         WHERE
             matrix_id = :matrix_id
             AND gene_id = :gene_id;
+"""
+
+CALCULATE_ZSCORE_WITH_VALS_FROM_GENESTATS_FOR_SINGLE_GENE = """
+    SELECT
+        CASE
+            WHEN round(stdevs.stat_value::numeric, 4) = 0 THEN NULL
+            ELSE (:input_expression_value - avgs.stat_value )/stdevs.stat_value
+        END AS zscore
+    FROM
+        {matrix_genestats} stdevs
+        join {matrix_genestats} avgs using (matrix_id, gene_id)
+    WHERE
+        stdevs.stat_type = :stdev_stat_type
+        and avgs.stat_type = :avg_stat_type
+        and matrix_id = :matrix_id
+        AND gene_id = :gene_id;
 """
 
 

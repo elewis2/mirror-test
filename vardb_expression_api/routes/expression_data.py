@@ -9,7 +9,11 @@ from marshmallow import Schema, fields
 from sqlalchemy import text
 from vardb_expression_api import db
 from vardb_expression_api.auth import validate_token
-from vardb_expression_api.db.expression import get_permitted_projects, get_usage_notices
+from vardb_expression_api.db.expression import (
+    get_permitted_projects,
+    get_usage_notices,
+    get_all_projects,
+)
 
 EXPRESSION_PIPELINES = [
     'UCSC TOIL RNA-seq recompute (log2(TPM+0.001))',
@@ -271,11 +275,17 @@ def get_project_expression_metadata(project_id):
     conn = db.get_conn()
 
     permitted_projects = get_permitted_projects(conn, token)
+    all_projects = get_all_projects(conn)
 
-    if project_id not in permitted_projects:
+    if project_id not in all_projects:
+        abort(
+            HTTPStatus.NOT_FOUND,
+            exc='This project does not exist.',
+        )
+    elif project_id not in permitted_projects:
         abort(
             HTTPStatus.FORBIDDEN,
-            exc='you do not have permission to access data from this project.',
+            exc='You do not have permission to access data from this project.',
         )
 
     project_metadata = conn.execute(
