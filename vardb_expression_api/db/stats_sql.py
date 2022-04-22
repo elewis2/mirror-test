@@ -49,7 +49,7 @@ CALCULATE_NORMALIZED_ZSCORES = """
         ) as logged_input_expvals
         join
         (
-            SELECT
+            SELECT distinct
                 gene_id,
                 avgs.stat_value as expression_value_avg,
                 stddevs.stat_value as expression_value_stddev
