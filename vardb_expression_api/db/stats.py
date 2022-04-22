@@ -299,12 +299,14 @@ def get_all_stats(
     )
 
     df = df.merge(log2_zscores_with_no_zeroes, how='left', on='unique_mapped_gene_id_pair')
+    df = df.drop_duplicates()
 
     log2_zscores_with_minvals = calculate_normalized_log2_minval_zscores(
         conn=conn, input_vals=input_vals, matrix_id=matrix_id, matrix_genestats=matrix_genestats
     )
 
     df = df.merge(log2_zscores_with_minvals, how='left', on='unique_mapped_gene_id_pair')
+    df = df.drop_duplicates()
 
     return df
 
