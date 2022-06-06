@@ -332,7 +332,8 @@ def get_project_expression_metadata(project_id):
         gtex_comparator_primary_site,
         tumour_type_match_for_knowledgebase,
         tumour_type_for_report,
-        three_letter_code
+        three_letter_code,
+        baps.bioapps_production_status as tumour_char_status
     FROM
         metadata.basic_analysis mba
         JOIN metadata.library ml ON (mba.library_id = ml.id)
@@ -341,6 +342,7 @@ def get_project_expression_metadata(project_id):
         JOIN metadata.project proj ON (mba.project_id = proj.id)
         JOIN metadata.keycloak_role mkr ON (mba.project_id = mkr.project_id)
         LEFT JOIN clinical.comparator cc ON (ml.biopsy_id = cc.biopsy_id)
+        JOIN metadata.basic_analysis_production_status baps ON (mba.id = baps.analysis_id)
     WHERE
         mba.project_id = :project_id
         AND mba.pipeline IN :pipelines;
