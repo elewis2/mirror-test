@@ -333,7 +333,11 @@ def get_project_expression_metadata(project_id):
         tumour_type_match_for_knowledgebase,
         tumour_type_for_report,
         three_letter_code,
-        baps.bioapps_production_status as tumour_char_status
+        case
+        	when tcb.id is null then false
+        	else true
+        end as is_tumour_char,
+        baps.bioapps_production_status
     FROM
         metadata.basic_analysis mba
         JOIN metadata.library ml ON (mba.library_id = ml.id)
@@ -343,6 +347,7 @@ def get_project_expression_metadata(project_id):
         JOIN metadata.keycloak_role mkr ON (mba.project_id = mkr.project_id)
         LEFT JOIN clinical.comparator cc ON (ml.biopsy_id = cc.biopsy_id)
         JOIN metadata.basic_analysis_production_status baps ON (mba.id = baps.analysis_id)
+        LEFT JOIN metadata.tumour_char_bams tcb ON (ml.id = tcb.library_id)
     WHERE
         mba.project_id = :project_id
         AND mba.pipeline IN :pipelines;
