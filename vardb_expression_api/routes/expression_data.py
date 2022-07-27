@@ -100,6 +100,8 @@ class ProjectSchema(Schema):
     tumour_type_match_for_knowledgebase = fields.String()
     tumour_type_for_report = fields.String()
     three_letter_code = fields.String()
+    is_tumour_char = fields.Bool()
+    bioapps_production_status = fields.String()
 
 
 def result_schema(schema, many=True):
