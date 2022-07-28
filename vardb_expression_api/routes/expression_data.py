@@ -268,6 +268,7 @@ def get_project_list():
 
 
 @blueprint.route('/projects/<string:project_id>', methods=['GET'])
+@blueprint.response(200, result_schema(ProjectSchema))
 def get_project_expression_metadata(project_id):
     """
     Get a list of all libraries with expression analyses for one project.
