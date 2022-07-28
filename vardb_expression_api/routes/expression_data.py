@@ -67,6 +67,7 @@ class ProjectSchema(Schema):
     library_name = fields.String()
     analysis_date = fields.String()
     analysis_id = fields.String()
+    output_data_path = fields.String()
     anatomic_site = fields.String()
     pathology_alias = fields.String()
     cancer_subtype = fields.String()
@@ -99,6 +100,8 @@ class ProjectSchema(Schema):
     tumour_type_match_for_knowledgebase = fields.String()
     tumour_type_for_report = fields.String()
     three_letter_code = fields.String()
+    is_tumour_char = fields.Bool()
+    bioapps_production_status = fields.String()
 
 
 def result_schema(schema, many=True):
@@ -301,6 +304,7 @@ def get_project_expression_metadata(project_id):
         ml.library_name,
         mba.analysis_date,
         mba.id AS analysis_id,
+        mba.output_data_path,
         anatomic_site,
         pathology_alias,
         cancer_subtype,
@@ -334,8 +338,8 @@ def get_project_expression_metadata(project_id):
         tumour_type_for_report,
         three_letter_code,
         case
-        	when tcb.id is null then false
-        	else true
+        	when tcb.id is not null AND input_data_path like '%%' ||  tcb.analysis_path || '%%' then true
+            else false
         end as is_tumour_char,
         baps.bioapps_production_status
     FROM
@@ -351,7 +355,7 @@ def get_project_expression_metadata(project_id):
     WHERE
         mba.project_id = :project_id
         AND mba.pipeline IN :pipelines;
-    """
+            """
         ),
         project_id=project_id,
         pipelines=tuple(EXPRESSION_PIPELINES),
