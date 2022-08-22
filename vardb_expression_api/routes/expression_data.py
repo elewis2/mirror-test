@@ -175,7 +175,7 @@ def get_data_from_one_analysis(analysis_id, expression_value):
         results = conn.execute(
             text(
                 f"""
-        SELECT
+        SELECT DISTINCT
             external_gene_id AS gene_id,
             external_gene_id_version AS gene_version,
             case when hgn.symbol is null then 'none'
@@ -203,12 +203,11 @@ def get_data_from_one_analysis(analysis_id, expression_value):
             ),
             analysis_id=analysis_id,
         ).fetchall()
-
     else:
         results = conn.execute(
             text(
                 f"""
-        SELECT
+        SELECT DISTINCT
             external_gene_id AS gene_id,
             external_gene_id_version AS gene_version,
             case when hgn.symbol is null then 'none'
