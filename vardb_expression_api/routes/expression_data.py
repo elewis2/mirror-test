@@ -358,7 +358,7 @@ def get_project_expression_metadata(project_id):
             from metadata.basic_analysis mba
             join metadata.tumour_char_bams tcb
             on tcb.library_id = mba.library_id
-            where pipeline = 'rsem_genes' and input_data_path like '%' || analysis_path || '%'
+            where pipeline = 'rsem_genes' and input_data_path like '%%' || analysis_path || '%%'
         ) is_tcb using (analysis_object_id)
     WHERE
         mba.project_id = :project_id
