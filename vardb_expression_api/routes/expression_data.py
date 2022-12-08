@@ -339,7 +339,7 @@ def get_project_expression_metadata(project_id):
         tumour_type_for_report,
         three_letter_code,
         case
-        	when tcb_id is not null then true
+        	when tumour_char_bam_data_path is not null then true
             else false
         end as is_tumour_char,
         baps.bioapps_production_status
@@ -354,10 +354,10 @@ def get_project_expression_metadata(project_id):
         JOIN metadata.basic_analysis_production_status baps ON (mba.id = baps.analysis_id)
         LEFT JOIN (
             select mba.analysis_object_id,
-            tcb.id as tcb_id
+            sld.data_path as tumour_char_bam_data_path
             from metadata.basic_analysis mba
-            join metadata.tumour_char_bams tcb
-            on tcb.library_id = mba.library_id
+            join metadata.supplemental_library_data sld
+            on sld.library_id = mba.library_id
             where pipeline = 'rsem_genes' and input_data_path like '%%' || analysis_path || '%%'
         ) is_tcb using (analysis_object_id)
     WHERE
