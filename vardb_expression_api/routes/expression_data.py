@@ -354,7 +354,8 @@ def get_project_expression_metadata(project_id):
         JOIN metadata.basic_analysis_production_status baps ON (mba.id = baps.analysis_id)
         LEFT JOIN (
             select mba.analysis_object_id,
-            sld.data_path as tumour_char_bam_data_path
+            sld.analysis_path as tumour_char_bam_data_path,
+            sld.seq_tumour_content
             from metadata.basic_analysis mba
             join metadata.supplemental_library_data sld
             on sld.library_id = mba.library_id
