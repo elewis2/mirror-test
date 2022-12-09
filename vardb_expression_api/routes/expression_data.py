@@ -175,7 +175,7 @@ def get_data_from_one_analysis(analysis_id, expression_value):
         results = conn.execute(
             text(
                 f"""
-        SELECT
+        SELECT DISTINCT
             external_gene_id AS gene_id,
             external_gene_id_version AS gene_version,
             case when hgn.symbol is null then 'none'
@@ -203,12 +203,11 @@ def get_data_from_one_analysis(analysis_id, expression_value):
             ),
             analysis_id=analysis_id,
         ).fetchall()
-
     else:
         results = conn.execute(
             text(
                 f"""
-        SELECT
+        SELECT DISTINCT
             external_gene_id AS gene_id,
             external_gene_id_version AS gene_version,
             case when hgn.symbol is null then 'none'
@@ -296,7 +295,8 @@ def get_project_expression_metadata(project_id):
         text(
             """
     SELECT
-        DISTINCT proj.name AS project_name,
+        DISTINCT
+        proj.name AS project_name,
         mba.project_id,
         mkr.usage_notice,
         mp.participant_project_identifier,
@@ -339,7 +339,7 @@ def get_project_expression_metadata(project_id):
         tumour_type_for_report,
         three_letter_code,
         case
-        	when tcb.id is not null AND input_data_path like '%%' ||  tcb.analysis_path || '%%' then true
+        	when tumour_char_bam_data_path is not null then true
             else false
         end as is_tumour_char,
         baps.bioapps_production_status
@@ -352,10 +352,18 @@ def get_project_expression_metadata(project_id):
         JOIN metadata.keycloak_role mkr ON (mba.project_id = mkr.project_id)
         LEFT JOIN clinical.comparator cc ON (ml.biopsy_id = cc.biopsy_id)
         JOIN metadata.basic_analysis_production_status baps ON (mba.id = baps.analysis_id)
-        LEFT JOIN metadata.tumour_char_bams tcb ON (ml.id = tcb.library_id)
+        LEFT JOIN (
+            select mba.analysis_object_id,
+            sld.data_path as tumour_char_bam_data_path
+            from metadata.basic_analysis mba
+            join metadata.supplemental_library_data sld
+            on sld.library_id = mba.library_id
+            where pipeline = 'rsem_genes' and input_data_path like '%%' || analysis_path || '%%'
+        ) is_tcb using (analysis_object_id)
     WHERE
         mba.project_id = :project_id
-        AND mba.pipeline IN :pipelines;
+        AND mba.pipeline IN :pipelines
+        order by is_tumour_char desc;
             """
         ),
         project_id=project_id,
