@@ -36,7 +36,9 @@ def set_conn():
         password=password,
     )
 
-    tr_engine = create_engine(tr_url)
+    application_name = current_app.config.db['application_name']
+
+    tr_engine = create_engine(tr_url, connect_args={'application_name': application_name})
     g.conn = tr_engine.connect()
 
     current_app.logger.info(
