@@ -24,6 +24,7 @@ from vardb_expression_api.db.stats import (
     calculate_zscore_for_single_gene,
     calculate_log2_zscore_with_minvals_for_single_gene,
     calculate_log2_zscore_with_no_zeroes_for_single_gene,
+    calculate_percent_zeroes_for_single_gene,
     do_stats_on_input_df,
     do_gene_map_for_single_gene,
     do_stats_on_input_analysis_id,
@@ -164,6 +165,9 @@ class StatsSchema(Schema):
             'description': 'The zscore of the input expression value as compared to the values in the matrix'
         }
     )
+    log2_zscore_with_minvals = fields.Float(metadata={'description': 'TODO'})
+    log2_zscore_with_no_zeroes = fields.Float(metadata={'description': 'TODO'})
+    percent_zeroes = fields.Float(metadata={'description': 'TODO'})
 
 
 class StatsListSchema(Schema):
@@ -187,6 +191,14 @@ class StatsVerboseSchema(StatsSchema):
             'description': 'The kth interquartile range of the input RPKM as compared to the distribution in the matrix'
         }
     )
+    zscore = fields.Float(
+        metadata={
+            'description': 'The zscore of the input expression value as compared to the values in the matrix'
+        }
+    )
+    log2_zscore_with_minvals = fields.Float(metadata={'description': 'TODO'})
+    log2_zscore_with_no_zeroes = fields.Float(metadata={'description': 'TODO'})
+    percent_zeroes = fields.Float(metadata={'description': 'TODO'})
 
 
 class StatsVerboseListSchema(Schema):
@@ -210,6 +222,14 @@ class StatsVerboseFromAnalysisSchema(StatsSchema):
             'description': 'The kth interquartile range of the input RPKM as compared to the distribution in the matrix'
         }
     )
+    zscore = fields.Float(
+        metadata={
+            'description': 'The zscore of the input expression value as compared to the values in the matrix'
+        }
+    )
+    log2_zscore_with_minvals = fields.Float(metadata={'description': 'TODO'})
+    log2_zscore_with_no_zeroes = fields.Float(metadata={'description': 'TODO'})
+    percent_zeroes = fields.Float(metadata={'description': 'TODO'})
 
 
 class StatsVerboseFromAnalysisListSchema(Schema):
@@ -597,6 +617,8 @@ def gene_analysis_stats(matrix_id, analysis_id):
 
         output = do_stats_on_input_analysis_id(conn, analysis_id, matrix_id)
 
+        # add percent zeroes calc
+
         records = output.to_dict(orient='records')
         usage_notices = get_usage_notices(conn, matrix_id)
         return db.jsonify({"result": {"usage_notices": usage_notices, "records": records}})
@@ -634,6 +656,7 @@ def gene_stats_single(body, matrix_id, gene_id):
         log2_zscore_with_no_zeroes = calculate_log2_zscore_with_no_zeroes_for_single_gene(
             conn, matrix_id, gene_id, body['expression_value']
         )
+        percent_zeroes = calculate_percent_zeroes_for_single_gene(conn, matrix_id, gene_id)
         records = [
             {
                 "percentile": percentile,
@@ -641,6 +664,7 @@ def gene_stats_single(body, matrix_id, gene_id):
                 "zscore": zscore,
                 "log2_zscore_with_minvals": log2_zscore_with_minvals,
                 "log2_zscore_with_no_zeroes": log2_zscore_with_no_zeroes,
+                "percent_zeroes": percent_zeroes,
             }
         ]
         usage_notices = get_usage_notices(conn, matrix_id)

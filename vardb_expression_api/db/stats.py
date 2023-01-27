@@ -42,10 +42,12 @@ from .stats_sql import (
     CALCULATE_PERCENTILES,
     CALCULATE_ZSCORES,
     CALCULATE_NORMALIZED_ZSCORES,
+    CALCULATE_PERCENT_ZEROES_FOR_ALL_GENES,
     CALCULATE_KIQR_FOR_SINGLE_GENE,
     CALCULATE_PERCENTILE_FOR_SINGLE_GENE,
     CALCULATE_ZSCORE_FOR_SINGLE_GENE,
     CALCULATE_ZSCORE_WITH_VALS_FROM_GENESTATS_FOR_SINGLE_GENE,
+    CALCULATE_PERCENT_ZEROES_FOR_SINGLE_GENE,
     CALCULATE_SPEARMAN_CORRELATION,
 )
 from .gene_mapping_sql import CREATE_GENE_MAP, GET_GENEMAPPED_INPUT
@@ -231,6 +233,24 @@ def calculate_normalized_log2_no_zeroes_zscores(
     return df
 
 
+# TODO: add tests
+def calculate_percent_zeroes(
+    conn: sqlalchemy.engine.Connection, matrix_expvals: str, matrix_id: str
+) -> None:
+
+    result_proxy = conn.execute(
+        text(CALCULATE_PERCENT_ZEROES_FOR_ALL_GENES.format(matrix_expvals=matrix_expvals)),
+        matrix_id=matrix_id,
+    )
+    keys = result_proxy.keys()
+    if 'mapped_gene_id' not in keys or 'percent_zeroes' not in keys:
+        raise VardbMicroError('expected column names not found in sql results')
+    results = result_proxy.fetchall()
+    df = pd.DataFrame(results, columns=keys)
+    df = df[['mapped_gene_id', 'percent_zeroes']].copy()
+    return df
+
+
 def get_all_stats(
     conn: sqlalchemy.engine.Connection,
     matrix_id: str,
@@ -308,6 +328,11 @@ def get_all_stats(
     df = df.merge(log2_zscores_with_minvals, how='left', on='unique_mapped_gene_id_pair')
     df = df.drop_duplicates()
 
+    percent_zeroes = calculate_percent_zeroes(
+        conn=conn, matrix_id=matrix_id, matrix_expvals=matrix_expvals
+    )
+    df = df.merge(percent_zeroes, how='left', on='mapped_gene_id')
+    df = df.drop_duplicates()
     return df
 
 
@@ -618,6 +643,25 @@ def calculate_log2_zscore_with_no_zeroes_for_single_gene(
     if zscore:
         return zscore[0]['zscore']
     return zscore
+
+
+# TODO: add tests
+def calculate_percent_zeroes_for_single_gene(
+    conn: sqlalchemy.engine.Connection,
+    matrix_id: str,
+    gene_id: str,
+    matrix_expvals: str = full_name(ExpressionMatrixCoverageValues),
+):
+    zero_percents = conn.execute(
+        text(CALCULATE_PERCENT_ZEROES_FOR_SINGLE_GENE.format(matrix_expvals=matrix_expvals)),
+        matrix_id=matrix_id,
+        gene_id=gene_id,
+    ).fetchall()
+    if len(zero_percents) == 1:
+        return zero_percents[0]['percent_zeroes']
+    if len(zero_percents) > 1:
+        return 'more than one result returned'
+    return 'gene not found in matrix'
 
 
 def do_gene_map_for_single_gene(
