@@ -125,7 +125,7 @@ CALCULATE_PERCENT_ZEROES_FOR_ALL_GENES = """
     WITH counts AS (
         SELECT
             gene_id,
-            round(expression_value :: numeric, 8) = 0 AS is_zero,
+            round(expression_value :: numeric, 8)::float = 0::float AS is_zero,
             count(*)
         FROM {matrix_expvals}
         WHERE matrix_id = :matrix_id
@@ -221,7 +221,7 @@ CALCULATE_PERCENT_ZEROES_FOR_SINGLE_GENE = """
     WITH counts AS (
         SELECT
             gene_id,
-            round(expression_value :: numeric, 8) = 0 AS is_zero,
+            round(expression_value :: numeric, 8)::float = 0::float AS is_zero,
             count(*)
         FROM
             {matrix_expvals}
