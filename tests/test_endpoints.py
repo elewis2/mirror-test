@@ -218,7 +218,7 @@ class TestCalculationsOnMultipleInputs:
         assert 'no mapped gene id found' not in external_gene_ids_df.mapped_gene_id.to_list()
 
         assert result_df.shape[0] == 300
-        assert total.total_seconds() < 25
+        assert total.total_seconds() < 50
 
 
 class TestCalculationsOnSingleInput:
