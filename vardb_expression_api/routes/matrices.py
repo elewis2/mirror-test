@@ -408,7 +408,6 @@ def get_qc_cohorts_for_matrix(matrix_id):
         abort(HTTPStatus.NOT_FOUND, 'matrix id not found')
 
 
-# TODO: replace table name with full_name(table)
 @blueprint.route('/<string:matrix_id>/qc-values/<string:cohort_id>', methods=['GET'])
 @blueprint.response(200, result_schema(QCValuesListSchema, many=False))
 def get_qc_values_for_matrix(matrix_id, cohort_id):
@@ -425,7 +424,7 @@ def get_qc_values_for_matrix(matrix_id, cohort_id):
             cohort_gene_id,
             qc_type,
             qc_value
-            from expression_matrices.expression_matrix_qc_values
+            from {full_name(ExpressionMatrixQCValues)}
             where matrix_id = :m_id
             and cohort_id = :cohort_id;"""
         )
