@@ -236,7 +236,6 @@ def calculate_normalized_log2_no_zeroes_zscores(
 def calculate_percent_zeroes(
     conn: sqlalchemy.engine.Connection, matrix_expvals: str, matrix_id: str
 ) -> None:
-
     result_proxy = conn.execute(
         text(CALCULATE_PERCENT_ZEROES_FOR_ALL_GENES.format(matrix_expvals=matrix_expvals)),
         matrix_id=matrix_id,
@@ -671,7 +670,6 @@ def do_gene_map_for_single_gene(
     gene_xref=full_name(GeneCrossReference),
     matrix_genes=full_name(ExpressionMatrixGenes),
 ):
-
     raw_input_table = text('(select :input_gene_id as gene_id, 0 as expression_value)')
     output_table = f'microsv_genemap_{session_id}'
 

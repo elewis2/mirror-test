@@ -598,7 +598,6 @@ def gene_stats_multiple(body, matrix_id):
         return db.jsonify({"result": {"usage_notices": [], "records": []}})
 
     with db.Conn() as conn:
-
         matrix_id_found = verify_matrix_id(conn, matrix_id)
         if not matrix_id_found:
             abort(HTTPStatus.NOT_FOUND, 'matrix id not found')
@@ -624,7 +623,6 @@ def gene_analysis_stats(matrix_id, analysis_id):
     token = validate_token(request)
 
     with db.Conn() as conn:
-
         matrix_id_found = verify_matrix_id(conn, matrix_id)
         if not matrix_id_found:
             abort(HTTPStatus.NOT_FOUND, 'matrix id not found')
@@ -784,7 +782,6 @@ def get_deseq_data(cohort_a_id, cohort_b_id):
     token = validate_token(request)
 
     with db.Conn() as conn:
-
         output = get_deseq_data_for_cohorts(conn, cohort_a_id, cohort_b_id)
         records = [dict(row) for row in output]
 

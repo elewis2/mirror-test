@@ -189,7 +189,6 @@ class TestCalculationsOnMultipleInputs:
         assert gene_result['mapped_gene_id'] == SAMPLE_B_ID
 
     def test_gene_stats_results_runtime(self, session_client):
-
         test_values_path = os.path.join(tests.__path__[0], 'tcga_test_values.csv')
 
         df = pd.read_csv(test_values_path, names=['gene_id', 'expression_value'])
