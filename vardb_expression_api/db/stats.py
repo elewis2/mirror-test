@@ -233,7 +233,6 @@ def calculate_normalized_log2_no_zeroes_zscores(
     return df
 
 
-# TODO: add tests
 def calculate_percent_zeroes(
     conn: sqlalchemy.engine.Connection, matrix_expvals: str, matrix_id: str
 ) -> None:
@@ -645,7 +644,6 @@ def calculate_log2_zscore_with_no_zeroes_for_single_gene(
     return zscore
 
 
-# TODO: add tests
 def calculate_percent_zeroes_for_single_gene(
     conn: sqlalchemy.engine.Connection,
     matrix_id: str,
