@@ -165,9 +165,19 @@ class StatsSchema(Schema):
             'description': 'The zscore of the input expression value as compared to the values in the matrix'
         }
     )
-    log2_zscore_with_minvals = fields.Float(metadata={'description': 'TODO'})
-    log2_zscore_with_no_zeroes = fields.Float(metadata={'description': 'TODO'})
-    percent_zeroes = fields.Float(metadata={'description': 'TODO'})
+    log2_zscore_with_minvals = fields.Float(
+        metadata={
+            'description': 'the zscore of the input expression value compared to the values in the matrix, where input value and matrix values are all given a minimum value and log2 is applied'
+        }
+    )
+    log2_zscore_with_no_zeroes = fields.Float(
+        metadata={
+            'description': 'the zscore of the input expression value compared to the values in the matrix, where only matrix values > 0 are included and log2 is applied'
+        }
+    )
+    percent_zeroes = fields.Float(
+        metadata={'description': 'the percent of values that are zero for this gene in this matrix'}
+    )
 
 
 class StatsListSchema(Schema):
@@ -196,9 +206,19 @@ class StatsVerboseSchema(StatsSchema):
             'description': 'The zscore of the input expression value as compared to the values in the matrix'
         }
     )
-    log2_zscore_with_minvals = fields.Float(metadata={'description': 'TODO'})
-    log2_zscore_with_no_zeroes = fields.Float(metadata={'description': 'TODO'})
-    percent_zeroes = fields.Float(metadata={'description': 'TODO'})
+    log2_zscore_with_minvals = fields.Float(
+        metadata={
+            'description': 'the zscore of the input expression value compared to the values in the matrix, where input value and matrix values are all given a minimum value and log2 is applied'
+        }
+    )
+    log2_zscore_with_no_zeroes = fields.Float(
+        metadata={
+            'description': 'the zscore of the input expression value compared to the values in the matrix, where only matrix values > 0 are included and log2 is applied'
+        }
+    )
+    percent_zeroes = fields.Float(
+        metadata={'description': 'the percent of values that are zero for this gene in this matrix'}
+    )
 
 
 class StatsVerboseListSchema(Schema):
@@ -227,9 +247,19 @@ class StatsVerboseFromAnalysisSchema(StatsSchema):
             'description': 'The zscore of the input expression value as compared to the values in the matrix'
         }
     )
-    log2_zscore_with_minvals = fields.Float(metadata={'description': 'TODO'})
-    log2_zscore_with_no_zeroes = fields.Float(metadata={'description': 'TODO'})
-    percent_zeroes = fields.Float(metadata={'description': 'TODO'})
+    log2_zscore_with_minvals = fields.Float(
+        metadata={
+            'description': 'the zscore of the input expression value compared to the values in the matrix, where input value and matrix values are all given a minimum value and log2 is applied'
+        }
+    )
+    log2_zscore_with_no_zeroes = fields.Float(
+        metadata={
+            'description': 'the zscore of the input expression value compared to the values in the matrix, where only matrix values > 0 are included and log2 is applied'
+        }
+    )
+    percent_zeroes = fields.Float(
+        metadata={'description': 'the percent of values that are zero for this gene in this matrix'}
+    )
 
 
 class StatsVerboseFromAnalysisListSchema(Schema):
