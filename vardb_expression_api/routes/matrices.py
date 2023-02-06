@@ -646,8 +646,6 @@ def gene_analysis_stats(matrix_id, analysis_id):
 
         output = do_stats_on_input_analysis_id(conn, analysis_id, matrix_id)
 
-        # add percent zeroes calc
-
         records = output.to_dict(orient='records')
         usage_notices = get_usage_notices(conn, matrix_id)
         return db.jsonify({"result": {"usage_notices": usage_notices, "records": records}})
