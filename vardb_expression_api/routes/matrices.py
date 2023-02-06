@@ -24,6 +24,7 @@ from vardb_expression_api.db.stats import (
     calculate_zscore_for_single_gene,
     calculate_log2_zscore_with_minvals_for_single_gene,
     calculate_log2_zscore_with_no_zeroes_for_single_gene,
+    calculate_percent_zeroes_for_single_gene,
     do_stats_on_input_df,
     do_gene_map_for_single_gene,
     do_stats_on_input_analysis_id,
@@ -164,6 +165,19 @@ class StatsSchema(Schema):
             'description': 'The zscore of the input expression value as compared to the values in the matrix'
         }
     )
+    log2_zscore_with_minvals = fields.Float(
+        metadata={
+            'description': 'the zscore of the input expression value compared to the values in the matrix, where input value and matrix values are all given a minimum value and log2 is applied'
+        }
+    )
+    log2_zscore_with_no_zeroes = fields.Float(
+        metadata={
+            'description': 'the zscore of the input expression value compared to the values in the matrix, where only matrix values > 0 are included and log2 is applied'
+        }
+    )
+    percent_zeroes = fields.Float(
+        metadata={'description': 'the percent of values that are zero for this gene in this matrix'}
+    )
 
 
 class StatsListSchema(Schema):
@@ -187,6 +201,24 @@ class StatsVerboseSchema(StatsSchema):
             'description': 'The kth interquartile range of the input RPKM as compared to the distribution in the matrix'
         }
     )
+    zscore = fields.Float(
+        metadata={
+            'description': 'The zscore of the input expression value as compared to the values in the matrix'
+        }
+    )
+    log2_zscore_with_minvals = fields.Float(
+        metadata={
+            'description': 'the zscore of the input expression value compared to the values in the matrix, where input value and matrix values are all given a minimum value and log2 is applied'
+        }
+    )
+    log2_zscore_with_no_zeroes = fields.Float(
+        metadata={
+            'description': 'the zscore of the input expression value compared to the values in the matrix, where only matrix values > 0 are included and log2 is applied'
+        }
+    )
+    percent_zeroes = fields.Float(
+        metadata={'description': 'the percent of values that are zero for this gene in this matrix'}
+    )
 
 
 class StatsVerboseListSchema(Schema):
@@ -209,6 +241,24 @@ class StatsVerboseFromAnalysisSchema(StatsSchema):
         metadata={
             'description': 'The kth interquartile range of the input RPKM as compared to the distribution in the matrix'
         }
+    )
+    zscore = fields.Float(
+        metadata={
+            'description': 'The zscore of the input expression value as compared to the values in the matrix'
+        }
+    )
+    log2_zscore_with_minvals = fields.Float(
+        metadata={
+            'description': 'the zscore of the input expression value compared to the values in the matrix, where input value and matrix values are all given a minimum value and log2 is applied'
+        }
+    )
+    log2_zscore_with_no_zeroes = fields.Float(
+        metadata={
+            'description': 'the zscore of the input expression value compared to the values in the matrix, where only matrix values > 0 are included and log2 is applied'
+        }
+    )
+    percent_zeroes = fields.Float(
+        metadata={'description': 'the percent of values that are zero for this gene in this matrix'}
     )
 
 
@@ -388,7 +438,6 @@ def get_qc_cohorts_for_matrix(matrix_id):
         abort(HTTPStatus.NOT_FOUND, 'matrix id not found')
 
 
-# TODO: replace table name with full_name(table)
 @blueprint.route('/<string:matrix_id>/qc-values/<string:cohort_id>', methods=['GET'])
 @blueprint.response(200, result_schema(QCValuesListSchema, many=False))
 def get_qc_values_for_matrix(matrix_id, cohort_id):
@@ -405,7 +454,7 @@ def get_qc_values_for_matrix(matrix_id, cohort_id):
             cohort_gene_id,
             qc_type,
             qc_value
-            from expression_matrices.expression_matrix_qc_values
+            from {full_name(ExpressionMatrixQCValues)}
             where matrix_id = :m_id
             and cohort_id = :cohort_id;"""
         )
@@ -549,7 +598,6 @@ def gene_stats_multiple(body, matrix_id):
         return db.jsonify({"result": {"usage_notices": [], "records": []}})
 
     with db.Conn() as conn:
-
         matrix_id_found = verify_matrix_id(conn, matrix_id)
         if not matrix_id_found:
             abort(HTTPStatus.NOT_FOUND, 'matrix id not found')
@@ -575,7 +623,6 @@ def gene_analysis_stats(matrix_id, analysis_id):
     token = validate_token(request)
 
     with db.Conn() as conn:
-
         matrix_id_found = verify_matrix_id(conn, matrix_id)
         if not matrix_id_found:
             abort(HTTPStatus.NOT_FOUND, 'matrix id not found')
@@ -634,6 +681,7 @@ def gene_stats_single(body, matrix_id, gene_id):
         log2_zscore_with_no_zeroes = calculate_log2_zscore_with_no_zeroes_for_single_gene(
             conn, matrix_id, gene_id, body['expression_value']
         )
+        percent_zeroes = calculate_percent_zeroes_for_single_gene(conn, matrix_id, gene_id)
         records = [
             {
                 "percentile": percentile,
@@ -641,6 +689,7 @@ def gene_stats_single(body, matrix_id, gene_id):
                 "zscore": zscore,
                 "log2_zscore_with_minvals": log2_zscore_with_minvals,
                 "log2_zscore_with_no_zeroes": log2_zscore_with_no_zeroes,
+                "percent_zeroes": percent_zeroes,
             }
         ]
         usage_notices = get_usage_notices(conn, matrix_id)
@@ -733,7 +782,6 @@ def get_deseq_data(cohort_a_id, cohort_b_id):
     token = validate_token(request)
 
     with db.Conn() as conn:
-
         output = get_deseq_data_for_cohorts(conn, cohort_a_id, cohort_b_id)
         records = [dict(row) for row in output]
 

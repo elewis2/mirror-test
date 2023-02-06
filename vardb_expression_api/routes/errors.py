@@ -12,12 +12,19 @@ def format_error_response(error):
     """
     Returns a json structure containing an error message for the input http_error.
     """
+    description = getattr(error, 'exc', False)
+    if not description:
+        try:
+            description = error.get_description()
+        except Exception as e:
+            description = f'could not get error description; encountered {str(e)}'
+
     response = error.get_response()
     response.data = json.dumps(
         {
             "code": error.code,
             "name": error.name,
-            "description": error.exc,
+            "description": description,
         }
     )
     response.content_type = "application/json"

@@ -41,7 +41,6 @@ PIPELINE_TABLENAMES = {
 
 
 class AnalysisDataSchema(Schema):
-
     gene_id = fields.String()
     gene_version = fields.Int()
     hgnc_symbol = fields.String()
@@ -171,7 +170,6 @@ def get_data_from_one_analysis(analysis_id, expression_value):
     tablename = PIPELINE_TABLENAMES[pipeline]
 
     if tablename == 'external_rsem':
-
         results = conn.execute(
             text(
                 f"""
