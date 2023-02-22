@@ -42,7 +42,7 @@ from vardb_schema.tables.expression_matrix_tables import (
     ExpressionMatrixGeneFunctions,
     ExpressionMatrixQuartiles,
 )
-from vardb_schema.tables.metadata import Library
+from vardb_schema.tables.metadata import Library, BasicAnalysis
 from vardb_schema.tools.load_tools import full_name
 
 
@@ -124,8 +124,11 @@ class ExpressionValuesListSchema(Schema):
 
 
 class LibrarySchema(Schema):
-    id = fields.UUID()
+    library_id = fields.UUID()
     library_name = fields.String()
+    analysis_id = fields.String()
+    analysis_object_id = fields.String()
+    output_data_path = fields.String()
 
 
 class InputRpkmSchema(Schema):
@@ -378,14 +381,17 @@ def get_libraries_for_matrix(matrix_id):
 
     stmt = text(
         f"""SELECT
-        DISTINCT { full_name(Library) }.id,
-        { full_name(Library) }.library_name
+        DISTINCT eml.library_id,
+        ml.library_name,
+        eml.analysis_id,
+        mba.analysis_object_id,
+        mba.output_data_path
     FROM
-        { full_name(ExpressionMatrixLibraries) },
-        { full_name(Library) }
+        { full_name(ExpressionMatrixLibraries) } eml
+        join { full_name(Library) } ml on library_id = ml.id
+        join { full_name(BasicAnalysis) } mba on analysis_id = mba.id
     WHERE
-        matrix_id = :m_id
-        AND { full_name(ExpressionMatrixLibraries) }.library_id = { full_name(Library) }.id;
+        matrix_id = :m_id;
     """
     )
     records = conn.execute(stmt, m_id=matrix_id).fetchall()
