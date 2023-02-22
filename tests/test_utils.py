@@ -42,7 +42,6 @@ def utils_conn(test_app, matrix_lookup, keycloak_roles):
         result = client.post('token', json=data)
 
         with db.Conn() as conn:
-
             conn.execute(
                 f"""
                 create temp table {matrix_lookup}

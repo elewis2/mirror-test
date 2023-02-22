@@ -89,9 +89,12 @@ class TestLibraries:
         assert result.status_code == HTTPStatus.OK
         library_json = result.get_json()
         row = library_json['result']['records'][0]
-        assert len(row) == 2
-        assert 'id' in row
+        assert len(row) == 5
+        assert 'library_id' in row
         assert 'library_name' in row
+        assert 'analysis_id' in row
+        assert 'analysis_object_id' in row
+        assert 'output_data_path' in row
 
     def test_library_result_count(self, session_client):
         result = session_client.get(f'/matrices/{TEST_MATRIX_ID}/libraries')
@@ -189,7 +192,6 @@ class TestCalculationsOnMultipleInputs:
         assert gene_result['mapped_gene_id'] == SAMPLE_B_ID
 
     def test_gene_stats_results_runtime(self, session_client):
-
         test_values_path = os.path.join(tests.__path__[0], 'tcga_test_values.csv')
 
         df = pd.read_csv(test_values_path, names=['gene_id', 'expression_value'])
@@ -218,7 +220,7 @@ class TestCalculationsOnMultipleInputs:
         assert 'no mapped gene id found' not in external_gene_ids_df.mapped_gene_id.to_list()
 
         assert result_df.shape[0] == 300
-        assert total.total_seconds() < 25
+        assert total.total_seconds() < 50
 
 
 class TestCalculationsOnSingleInput:

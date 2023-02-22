@@ -121,6 +121,43 @@ CALCULATE_PERCENTILES = """
         ) AS comparison_counts;
         """
 
+CALCULATE_PERCENT_ZEROES_FOR_ALL_GENES = """
+    WITH counts AS (
+        SELECT
+            gene_id,
+            round(expression_value :: numeric, 8)::float = 0::float AS is_zero,
+            count(*)
+        FROM {matrix_expvals}
+        WHERE matrix_id = :matrix_id
+        GROUP BY 1, 2
+    ),
+    totals AS (
+        SELECT gene_id, sum(count) FROM counts
+        GROUP BY 1
+    ),
+    zero_counts AS (
+        SELECT * FROM counts WHERE is_zero
+    )
+    SELECT
+        gene_id AS mapped_gene_id,
+        is_zero,
+        count,
+        sum,
+        CASE
+            WHEN count IS NULL THEN 0
+            ELSE count
+        END AS zero_count,
+        CASE
+            WHEN count IS NULL THEN 0
+            ELSE count :: float / sum :: float
+        END AS percent_zeroes
+    FROM
+        totals
+        LEFT JOIN zero_counts USING (gene_id)
+    ;
+    """
+
+
 CALCULATE_ZSCORE_FOR_SINGLE_GENE = """
         SELECT
             CASE
@@ -177,6 +214,59 @@ CALCULATE_PERCENTILE_FOR_SINGLE_GENE = """
             WHERE
                 matrix_id = :matrix_id
                 AND gene_id = :gene_id;
+    """
+
+
+CALCULATE_PERCENT_ZEROES_FOR_SINGLE_GENE = """
+    WITH counts AS (
+        SELECT
+            gene_id,
+            round(expression_value :: numeric, 8)::float = 0::float AS is_zero,
+            count(*)
+        FROM
+            {matrix_expvals}
+        WHERE
+            matrix_id = :matrix_id
+            AND gene_id = :gene_id
+        GROUP BY
+            1,
+            2
+    ),
+    totals AS (
+        SELECT
+            gene_id,
+            sum(count)
+        FROM
+            counts
+        GROUP BY
+            1
+    ),
+    zero_counts AS (
+        SELECT
+            *
+        FROM
+            counts
+        WHERE
+            is_zero
+    )
+    SELECT
+        gene_id,
+        is_zero,
+        count,
+        sum,
+        CASE
+            WHEN count IS NULL THEN 0
+            ELSE count
+        END AS zero_count,
+        CASE
+            WHEN count IS NULL THEN 0
+            ELSE count :: float / sum :: float
+        END AS percent_zeroes
+    FROM
+        totals
+        LEFT JOIN zero_counts USING (gene_id)
+    WHERE
+        gene_id = :gene_id;
     """
 
 

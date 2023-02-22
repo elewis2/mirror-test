@@ -71,14 +71,16 @@ def prep_db(stats_conn, sft):
             ) values
                 ('{matrix_id}', 'A', 10, 20, 30),
                 ('{matrix_id}', 'B', 10, 20, 30),
-                ('{matrix_id}', 'C', 10, 20, 30);
+                ('{matrix_id}', 'C', 10, 20, 30),
+                ('{matrix_id}', 'X', 0, 0, 10);
 
             insert into {sft.matrix_genefuncs} (
                 matrix_id, gene_id, expression_value_avg, expression_value_stddev
             ) values
                 ('{matrix_id}', 'A', 20, 10),
                 ('{matrix_id}', 'B', 20, 10),
-                ('{matrix_id}', 'C', 20, 10);
+                ('{matrix_id}', 'C', 20, 10)
+                ;
 
             insert into {sft.matrix_expvals} (
                 matrix_id, gene_id, expression_value
@@ -93,12 +95,15 @@ def prep_db(stats_conn, sft):
                 ('{matrix_id}', 'B', 30),
                 ('{matrix_id}', 'C', 30),
                 ('{matrix_id}', 'C', 30),
-                ('{matrix_id}', 'C', 30);
+                ('{matrix_id}', 'C', 30)
+                ;
 
             insert into {sft.matrix_genes} (matrix_id, gene_id) values
                 ('{matrix_id}', 'A'),
                 ('{matrix_id}', 'B'),
-                ('{matrix_id}', 'C');
+                ('{matrix_id}', 'C')
+
+                ;
 
             insert into {sft.matrix_genestats} (
                 matrix_id, gene_id, stat_type, stat_value
@@ -179,13 +184,21 @@ def prep_db(stats_conn, sft):
             ) values
                 ('{matrix_id}', 'A', 10, 20, 30),
                 ('{matrix_id}', 'B', 10, 20, 30),
-                ('{matrix_id}', 'C', 10, 20, 30);
+                ('{matrix_id}', 'C', 10, 20, 30),
+                ('{matrix_id}', 'D', 0,0,10),
+                ('{matrix_id}', 'E', 0,0,0)
+
+                ;
             insert into {sft.matrix_genefuncs} (
                 matrix_id, gene_id, expression_value_avg, expression_value_stddev
             ) values
                 ('{matrix_id}', 'A', 20, 10),
                 ('{matrix_id}', 'B', 20, 10),
-                ('{matrix_id}', 'C', 20, 10);
+                ('{matrix_id}', 'C', 20, 10),
+                ('{matrix_id}', 'D', 20, 10),
+                ('{matrix_id}', 'E', 20, 10)
+
+                ;
             insert into {sft.matrix_expvals} (
                 matrix_id, gene_id, expression_value
             ) values
@@ -199,11 +212,23 @@ def prep_db(stats_conn, sft):
                 ('{matrix_id}', 'B', 30),
                 ('{matrix_id}', 'C', 30),
                 ('{matrix_id}', 'C', 30),
-                ('{matrix_id}', 'C', 30);
+                ('{matrix_id}', 'C', 30),
+                ('{matrix_id}', 'D', 0),
+                ('{matrix_id}', 'D', 0),
+                ('{matrix_id}', 'D', 30),
+                ('{matrix_id}', 'E', 0),
+                ('{matrix_id}', 'E', 0),
+                ('{matrix_id}', 'E', 0)
+
+                ;
             insert into {sft.matrix_genes} (matrix_id, gene_id) values
                 ('{matrix_id}', 'A'),
                 ('{matrix_id}', 'B'),
-                ('{matrix_id}', 'C');
+                ('{matrix_id}', 'C'),
+                ('{matrix_id}', 'D'),
+                ('{matrix_id}', 'E')
+
+                ;
             insert into {sft.matrix_genestats} (
                 matrix_id, gene_id, stat_type, stat_value
             ) values
@@ -239,6 +264,8 @@ def prep_stored_analysis(stats_conn, sft):
             (:analysis_id, 'A', 10),
             (:analysis_id, 'B', 20),
             (:analysis_id, 'C', 30),
+            (:analysis_id, 'D', 30),
+            (:analysis_id, 'E', 30),
             (:analysis_id, 'unmappable_gene_id', 30);
     """
         ),
@@ -295,6 +322,7 @@ class TestStatsE2EOnInputDf:
         stats = run_stats_on_input_df(
             df=df, conn=stats_conn, matrix_id='test_matrix1', schema_for_test=sft
         )
+
         mapped_gene_list = stats.mapped_gene_id.tolist()
         mapped_gene_list.sort()
         assert mapped_gene_list == ['A', 'no mapped gene id found']
@@ -348,6 +376,7 @@ class TestStatsE2EOnInputDf:
         stats = run_stats_on_input_df(
             df=df, conn=stats_conn, matrix_id='test_matrix1', schema_for_test=sft
         )
+
         assert stats.unique_mapped_gene_id_pair.tolist() == ['A,A', 'B,B', 'C,C', None]
 
     def test_gets_all_stat_types_when_genemap_is_found(self, stats_conn, prep_db, sft):
@@ -355,6 +384,7 @@ class TestStatsE2EOnInputDf:
         stats = run_stats_on_input_df(
             df=df, conn=stats_conn, matrix_id='test_(matrix3)', schema_for_test=sft
         )
+
         # not a thorough test of stats correctness - just a quick check.
         # more tests in test_stats_sql.py
         # the value for A and the other values in the expected value calculations
@@ -413,10 +443,10 @@ class TestStatsE2EOnInputAnalysisId:
             matrix_id='test_(matrix3)',
             schema_for_test=sft,
         )
-
         mapped_gene_list = stats.mapped_gene_id.tolist()
         mapped_gene_list.sort()
-        assert mapped_gene_list == ['A', 'B', 'C', 'no mapped gene id found']
+
+        assert mapped_gene_list == ['A', 'B', 'C', 'D', 'E', 'no mapped gene id found']
 
         # can use .iloc[0] because we are only expecting one row, as the above assert
         # statement shows
@@ -475,7 +505,7 @@ class TestStatsE2EOnInputAnalysisId:
             matrix_id='test_matrix1',
             schema_for_test=sft,
         )
-        assert stats.unique_mapped_gene_id_pair.tolist() == ['A,A', 'B,B', 'C,C', None]
+        assert stats.unique_mapped_gene_id_pair.tolist() == ['A,A', 'B,B', 'C,C', None, None, None]
 
     def test_gets_all_stat_types_when_genemap_is_found(
         self, stats_conn, prep_db, prep_stored_analysis, sft
@@ -500,6 +530,18 @@ class TestStatsE2EOnInputAnalysisId:
         # can use .iloc[0] to get the unique A row because there is only one such row
         assert stats[stats.input_gene_id == 'A'].shape[0] == 1
         a_stats = stats[stats.input_gene_id == 'A'].iloc[0]
+
+        assert stats[stats.input_gene_id == 'D'].shape[0] == 1
+        d_stats = stats[stats.input_gene_id == 'D'].iloc[0]
+
+        assert stats[stats.input_gene_id == 'E'].shape[0] == 1
+        e_stats = stats[stats.input_gene_id == 'E'].iloc[0]
+
+        # two out of three expvals are 0
+        assert round(d_stats.percent_zeroes, 3) == 0.667
+        # no expvals are 0
+        assert a_stats.percent_zeroes == 0
+        # all expvals are 0
 
         assert a_stats.kiqr == expected_kiqr
         assert a_stats.percentile == expected_percentile
