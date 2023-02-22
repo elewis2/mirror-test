@@ -41,6 +41,7 @@ from vardb_schema.tables.expression_matrix_tables import (
     ExpressionMatrixCoverageValues,
     ExpressionMatrixGeneFunctions,
     ExpressionMatrixQuartiles,
+    ExpressionMatrixQCValues,
 )
 from vardb_schema.tables.metadata import Library, BasicAnalysis
 from vardb_schema.tools.load_tools import full_name
