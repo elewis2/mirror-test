@@ -89,9 +89,12 @@ class TestLibraries:
         assert result.status_code == HTTPStatus.OK
         library_json = result.get_json()
         row = library_json['result']['records'][0]
-        assert len(row) == 2
-        assert 'id' in row
+        assert len(row) == 5
+        assert 'library_id' in row
         assert 'library_name' in row
+        assert 'analysis_id' in row
+        assert 'analysis_object_id' in row
+        assert 'output_data_path' in row
 
     def test_library_result_count(self, session_client):
         result = session_client.get(f'/matrices/{TEST_MATRIX_ID}/libraries')
