@@ -21,7 +21,7 @@ Where more than one input gene name maps to a single gene name in the matrix, ea
 
 """
 from typing import Dict, List, Optional
-
+import numpy as np
 import pandas as pd
 import sqlalchemy
 import uuid
@@ -49,6 +49,10 @@ from .stats_sql import (
     CALCULATE_ZSCORE_WITH_VALS_FROM_GENESTATS_FOR_SINGLE_GENE,
     CALCULATE_PERCENT_ZEROES_FOR_SINGLE_GENE,
     CALCULATE_SPEARMAN_CORRELATION,
+    CALCULATE_PERCENTILE_FOR_SINGLE_GENE_FOR_MULTIPLE_INPUTS,
+    CALCULATE_KIQR_FOR_MULTIPLE_VALUES_FOR_SINGLE_GENE,
+    CALCULATE_ZSCORE_FOR_MULTIPLE_VALUES_FOR_SINGLE_GENE,
+    CALCULATE_ZSCORE_WITH_VALS_FROM_GENESTATS_FOR_MULTIPLE_VALUES_FOR_SINGLE_GENE,
 )
 from .gene_mapping_sql import CREATE_GENE_MAP, GET_GENEMAPPED_INPUT
 from .expression import (
@@ -493,6 +497,95 @@ def do_stats_on_input_analysis_id(
     return output
 
 
+def put_labels_and_expression_values_into_db(
+    conn, df, chunk_size=200, label_key='label', expression_value_key='expression_value'
+):
+    """
+
+    Args:
+        conn: the connection to the db
+        df: a dataframe containing 'gene_id' and 'expression_value' columns
+    Returns:
+        raw_input_tablename: str referring to the raw input table
+    """
+    session_id = ''.join(str(uuid.uuid4()).split('-'))
+    session_uuid = uuid.uuid5(uuid.NAMESPACE_DNS, session_id)
+    tablename_frag = ''.join(str(session_uuid).split('-'))
+    raw_input_tablename = f'microsv_raw_input_{tablename_frag}'
+
+    conn.execute(
+        f"""
+    DROP TABLE IF EXISTS { raw_input_tablename } CASCADE;
+
+    CREATE temp TABLE { raw_input_tablename } (label text, input_expression_value float);
+
+    """
+    )
+    if df.empty:
+        return
+
+    # splits the df into chunks and executes one insert statement per chunk.
+    num_chunks = math.ceil(len(df) / chunk_size)
+    chunks = np.array_split(df, num_chunks)
+
+    for chunk in chunks:
+
+        def get_values(row):
+            expval = row[expression_value_key]
+            label = row[label_key]
+            return f"('{label}',{expval})"
+
+        values = chunk.apply(get_values, axis=1)
+        conn.execute(
+            f"""
+            insert into {raw_input_tablename} (label, input_expression_value)
+            values {','.join(values.to_list())};
+
+        """
+        )
+    return raw_input_tablename
+
+
+def calculate_percentile_for_multiple_values_for_single_gene(
+    conn,
+    matrix_id,
+    gene_id,
+    raw_input_tablename,
+    matrix_expvals: str = full_name(ExpressionMatrixCoverageValues),
+):
+    expression_value_comparisons = conn.execute(
+        text(
+            CALCULATE_PERCENTILE_FOR_SINGLE_GENE_FOR_MULTIPLE_INPUTS.format(
+                matrix_expvals=matrix_expvals, input_expvals=raw_input_tablename
+            )
+        ),
+        matrix_id=matrix_id,
+        gene_id=gene_id,
+    ).fetchall()
+    df = pd.DataFrame(expression_value_comparisons, columns=['label', 'value', 'count'])
+    df_labels = df[['label']].drop_duplicates()
+    df_lower = df[df['value'] == 'lower'].rename(columns={'count': 'lower'})
+    df_greater = df[df['value'] == 'greater'].rename(columns={'count': 'greater'})
+    df_equal = df[df['value'] == 'equal'].rename(columns={'count': 'equal'})
+
+    df_all = (
+        df_labels.merge(df_lower, how='outer', on='label')
+        .merge(df_greater, how='outer', on='label')
+        .merge(df_equal, how='outer', on='label')
+    )
+
+    df_all['equal'].fillna(0, inplace=True)
+    df_all['greater'].fillna(0, inplace=True)
+    df_all['lower'].fillna(0, inplace=True)
+
+    df_all['total'] = df_all.apply(lambda row: row.equal + row.greater + row.lower, axis=1)
+
+    df_all['percentile'] = df_all.apply(
+        lambda row: (((row.lower * 2) + row.equal) / (row.total * 2)) * 100, axis=1
+    )
+    return df_all[['label', 'percentile']]
+
+
 def calculate_percentile_for_single_gene(
     conn: sqlalchemy.engine.Connection,
     matrix_id: str,
@@ -528,6 +621,38 @@ def calculate_percentile_for_single_gene(
     return percentile
 
 
+def calculate_kiqr_for_multiple_values_for_single_gene(
+    conn,
+    matrix_id,
+    gene_id,
+    raw_input_tablename,
+    matrix_quartiles: str = full_name(ExpressionMatrixQuartiles),
+) -> Optional[float]:
+    """
+    Gets the kiqr for an expression_value value for a single gene in the given matrix.
+
+    Args:
+        conn: the connection to the db
+        matrix_id: the id of the matrix to check
+        gene_id: the id of the gene to check
+        matrix_quartiles: the full name of the table containing the matrix quartile values
+
+    Returns:
+        the kiqr for the input expression_value
+    """
+    kiqr = conn.execute(
+        text(
+            CALCULATE_KIQR_FOR_MULTIPLE_VALUES_FOR_SINGLE_GENE.format(
+                matrix_quartiles=matrix_quartiles, input_expvals=raw_input_tablename
+            )
+        ),
+        matrix_id=matrix_id,
+        gene_id=gene_id,
+    ).fetchall()
+    df = pd.DataFrame(kiqr, columns=['label', 'kiqr'])
+    return df
+
+
 def calculate_kiqr_for_single_gene(
     conn: sqlalchemy.engine.Connection,
     matrix_id: str,
@@ -555,6 +680,39 @@ def calculate_kiqr_for_single_gene(
         gene_id=gene_id,
     ).fetchall()
     return kiqr[0]['kiqr']
+
+
+def calculate_zscore_for_multiple_values_for_single_gene(
+    conn,
+    matrix_id,
+    gene_id,
+    raw_input_tablename,
+    matrix_genefuncs: str = full_name(ExpressionMatrixGeneFunctions),
+) -> Optional[float]:
+    """
+    Gets the zscore for an expression_value value for a single gene in the given matrix.
+
+    Args:
+        conn: the connection to the db
+        matrix_id: the id of the matrix to check
+        gene_id: the id of the gene to check
+        expression_value: the input expression_value
+        matrix_funcs: the full name of the table containing the matrix gene function values
+
+    Returns:
+        the zscore for the input expression_value
+    """
+    zscore = conn.execute(
+        text(
+            CALCULATE_ZSCORE_FOR_MULTIPLE_VALUES_FOR_SINGLE_GENE.format(
+                matrix_genefuncs=matrix_genefuncs, input_expvals=raw_input_tablename
+            )
+        ),
+        matrix_id=matrix_id,
+        gene_id=gene_id,
+    ).fetchall()
+    df = pd.DataFrame(zscore, columns=['label', 'zscore'])
+    return df
 
 
 def calculate_zscore_for_single_gene(
@@ -586,6 +744,28 @@ def calculate_zscore_for_single_gene(
     return zscore[0]['zscore']
 
 
+def calculate_log2_zscore_with_minvals_for_multiple_values_for_single_gene(
+    conn: sqlalchemy.engine.Connection,
+    matrix_id: str,
+    gene_id: str,
+    raw_input_tablename: str,
+    matrix_genestats: str = full_name(ExpressionMatrixGeneStats),
+):
+    zscore = conn.execute(
+        text(
+            CALCULATE_ZSCORE_WITH_VALS_FROM_GENESTATS_FOR_MULTIPLE_VALUES_FOR_SINGLE_GENE.format(
+                matrix_genestats=matrix_genestats, input_expvals=raw_input_tablename
+            )
+        ),
+        stdev_stat_type='log2_with_minval_stdev_ddof1',
+        avg_stat_type='log2_with_minval_avg',
+        matrix_id=matrix_id,
+        gene_id=gene_id,
+    ).fetchall()
+    df = pd.DataFrame(zscore, columns=['label', 'zscore_for_log2_with_minvals'])
+    return df
+
+
 def calculate_log2_zscore_with_minvals_for_single_gene(
     conn: sqlalchemy.engine.Connection,
     matrix_id: str,
@@ -613,6 +793,28 @@ def calculate_log2_zscore_with_minvals_for_single_gene(
     if zscore:
         return zscore[0]['zscore']
     return None
+
+
+def calculate_log2_zscore_with_no_zeroes_for_multiple_values_for_single_gene(
+    conn: sqlalchemy.engine.Connection,
+    matrix_id: str,
+    gene_id: str,
+    raw_input_tablename: str,
+    matrix_genestats: str = full_name(ExpressionMatrixGeneStats),
+):
+    zscore = conn.execute(
+        text(
+            CALCULATE_ZSCORE_WITH_VALS_FROM_GENESTATS_FOR_MULTIPLE_VALUES_FOR_SINGLE_GENE.format(
+                matrix_genestats=matrix_genestats, input_expvals=raw_input_tablename
+            )
+        ),
+        stdev_stat_type='log2_with_no_zeroes_stdev_ddof1',
+        avg_stat_type='log2_with_no_zeroes_avg',
+        matrix_id=matrix_id,
+        gene_id=gene_id,
+    ).fetchall()
+    df = pd.DataFrame(zscore, columns=['label', 'zscore_on_log2_with_no_zeroes'])
+    return df
 
 
 def calculate_log2_zscore_with_no_zeroes_for_single_gene(

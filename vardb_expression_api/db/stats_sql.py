@@ -157,6 +157,21 @@ CALCULATE_PERCENT_ZEROES_FOR_ALL_GENES = """
     ;
     """
 
+CALCULATE_ZSCORE_FOR_MULTIPLE_VALUES_FOR_SINGLE_GENE = """
+    SELECT
+        label,
+        CASE
+            WHEN expression_value_stddev = 0 THEN NULL
+            ELSE (input_expression_value - expression_value_avg) /expression_value_stddev
+        END AS zscore
+    FROM
+        {matrix_genefuncs}
+    CROSS JOIN {input_expvals}
+    WHERE
+        matrix_id = :matrix_id
+        AND gene_id = :gene_id;
+"""
+
 
 CALCULATE_ZSCORE_FOR_SINGLE_GENE = """
         SELECT
@@ -170,6 +185,31 @@ CALCULATE_ZSCORE_FOR_SINGLE_GENE = """
             matrix_id = :matrix_id
             AND gene_id = :gene_id;
 """
+
+CALCULATE_ZSCORE_WITH_VALS_FROM_GENESTATS_FOR_MULTIPLE_VALUES_FOR_SINGLE_GENE = """
+    SELECT
+        label, 
+        CASE
+            WHEN round(stdevs_stat_value::numeric, 4) = 0 THEN NULL
+            ELSE (input_expression_value - avgs_stat_value )/stdevs_stat_value
+        END AS zscore
+    FROM
+        (
+        SELECT
+            stdevs.stat_value as stdevs_stat_value,
+            avgs.stat_value as avgs_stat_value
+        FROM
+            {matrix_genestats} stdevs
+            join {matrix_genestats} avgs using (matrix_id, gene_id)
+        WHERE
+            stdevs.stat_type = :stdev_stat_type
+            and avgs.stat_type = :avg_stat_type
+            and matrix_id = :matrix_id
+            AND gene_id = :gene_id
+        ) t
+    CROSS JOIN {input_expvals};
+"""
+
 
 CALCULATE_ZSCORE_WITH_VALS_FROM_GENESTATS_FOR_SINGLE_GENE = """
     SELECT
@@ -187,6 +227,21 @@ CALCULATE_ZSCORE_WITH_VALS_FROM_GENESTATS_FOR_SINGLE_GENE = """
         AND gene_id = :gene_id;
 """
 
+
+CALCULATE_KIQR_FOR_MULTIPLE_VALUES_FOR_SINGLE_GENE = """
+    SELECT
+        label,
+            CASE
+                WHEN expression_value_q3 = expression_value_q1 THEN NULL
+                ELSE (input_expression_value - expression_value_q2) /(expression_value_q3 - expression_value_q1)
+            END AS kiqr
+        FROM
+            {matrix_quartiles}
+        CROSS JOIN {input_expvals}
+        WHERE
+            matrix_id = :matrix_id
+            AND gene_id = :gene_id;
+    """
 
 CALCULATE_KIQR_FOR_SINGLE_GENE = """
         SELECT
@@ -215,6 +270,31 @@ CALCULATE_PERCENTILE_FOR_SINGLE_GENE = """
                 matrix_id = :matrix_id
                 AND gene_id = :gene_id;
     """
+
+CALCULATE_PERCENTILE_FOR_SINGLE_GENE_FOR_MULTIPLE_INPUTS = """
+    SELECT
+    label,
+    expression_value_comparison,
+    count(*)
+    FROM
+    (
+        SELECT
+        label,
+        CASE
+            WHEN expression_value = input_expression_value THEN 'equal'
+            WHEN expression_value > input_expression_value THEN 'greater'
+            WHEN expression_value < input_expression_value THEN 'lower'
+            ELSE NULL
+            END AS expression_value_comparison
+        FROM
+            {matrix_expvals}
+        CROSS JOIN {input_expvals}
+        WHERE
+            matrix_id = :matrix_id
+            AND gene_id = :gene_id
+    ) t
+    GROUP BY 1, 2;
+"""
 
 
 CALCULATE_PERCENT_ZEROES_FOR_SINGLE_GENE = """

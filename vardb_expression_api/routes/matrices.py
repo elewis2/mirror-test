@@ -3,6 +3,7 @@ Provides the expression endpoints.
 """
 import uuid
 from http import HTTPStatus
+import math
 import json
 import pandas as pd
 from flask import request
@@ -33,7 +34,14 @@ from vardb_expression_api.db.stats import (
     do_spearman_corr_on_input_analysis_id,
     get_expression_for_gene_in_multiple_matrices,
     get_deseq_data_for_cohorts,
+    put_labels_and_expression_values_into_db,
+    calculate_percentile_for_multiple_values_for_single_gene,
+    calculate_kiqr_for_multiple_values_for_single_gene,
+    calculate_zscore_for_multiple_values_for_single_gene,
+    calculate_log2_zscore_with_minvals_for_multiple_values_for_single_gene,
+    calculate_log2_zscore_with_no_zeroes_for_multiple_values_for_single_gene,
 )
+
 from vardb_schema.tables.expression_matrix_tables import (
     ExpressionMatrices,
     ExpressionMatrixGenes,
@@ -134,7 +142,6 @@ class LibrarySchema(Schema):
 
 class InputRpkmSchema(Schema):
     expression_value = fields.Float(
-        required=True,
         metadata={
             'description': 'The experimental expression_value value for the current gene to compare to the current matrix'
         },
@@ -150,6 +157,32 @@ class InputRpkmGeneSchema(InputRpkmSchema):
 class InputRpkmGeneListSchema(Schema):
     data = fields.List(
         fields.Nested(InputRpkmGeneSchema), required=True, validate=validate.Length(min=1)
+    )
+
+
+class InputExpvalSchema(Schema):
+    expression_value = fields.Float(
+        metadata={
+            'description': 'The experimental expression_value value for the current gene to compare to the current matrix'
+        },
+    )
+    label = fields.String()
+
+
+class InputExpvalListSchema(InputExpvalSchema):
+    data = fields.List(fields.Nested(InputExpvalSchema))
+
+
+class InputExpvalGeneSchema(InputExpvalSchema):
+    gene_id = fields.String(
+        required=True, metadata={'description': 'The ID of the gene as it appears in the matrix'}
+    )
+    expression_values = fields.List(fields.Nested(InputExpvalSchema))
+
+
+class InputExpvalGeneListSchema(Schema):
+    data = fields.List(
+        fields.Nested(InputExpvalGeneSchema), required=True, validate=validate.Length(min=1)
     )
 
 
@@ -699,6 +732,93 @@ def gene_stats_single(body, matrix_id, gene_id):
                 "percent_zeroes": percent_zeroes,
             }
         ]
+        usage_notices = get_usage_notices(conn, matrix_id)
+        return db.jsonify({"result": {"usage_notices": usage_notices, "records": records}})
+
+
+@blueprint.route(
+    '/<string:matrix_id>/genes/<string:gene_id>/stats-multi-input-dev', methods=['POST']
+)
+@blueprint.arguments(InputExpvalListSchema)
+@blueprint.response(200, result_schema(StatsSchema, many=True))
+def gene_stats_single_multi_input_dev(body, matrix_id, gene_id):
+    """
+    Calculate the stats for a given gene against the current matrix
+
+    Gets the percentile and kiqr of an expression_value value for a single gene compared to the current matrix
+    """
+    token = validate_token(request)
+
+    with db.Conn() as conn:
+        matrix_id_found = verify_matrix_id(conn, matrix_id)
+
+        if not matrix_id_found:
+            abort(HTTPStatus.NOT_FOUND, 'matrix id not found')
+
+        check_matrix_access(conn, token, matrix_id)
+
+        df = pd.DataFrame(body['data'], columns=['label', 'expression_value'])
+        raw_input_tablename = put_labels_and_expression_values_into_db(conn, df)
+
+        def get_log2_expval_with_minval(expression_value):
+            if expression_value < 0.001:
+                expression_value = 0.001
+            return math.log(expression_value, 2)
+
+        df['log2_expression_value_with_minval'] = df['expression_value'].apply(
+            get_log2_expval_with_minval
+        )
+        raw_input_tablename2 = put_labels_and_expression_values_into_db(
+            conn,
+            df[['label', 'log2_expression_value_with_minval']],
+            expression_value_key='log2_expression_value_with_minval',
+        )
+
+        def get_log2_expval_no_zeroes(expression_value):
+            if expression_value == 0:
+                return None
+            return math.log(expression_value, 2)
+
+        df['log2_expression_value_no_zeroes'] = df['expression_value'].apply(
+            get_log2_expval_no_zeroes
+        )
+        prepped_df = df[['label', 'log2_expression_value_no_zeroes']].copy()
+        prepped_df = prepped_df[~pd.isnull(prepped_df['log2_expression_value_no_zeroes'])]
+        raw_input_tablename3 = put_labels_and_expression_values_into_db(
+            conn, prepped_df, expression_value_key='log2_expression_value_no_zeroes'
+        )
+
+        percentile = calculate_percentile_for_multiple_values_for_single_gene(
+            conn, matrix_id, gene_id, raw_input_tablename
+        )
+
+        kiqr = calculate_kiqr_for_multiple_values_for_single_gene(
+            conn, matrix_id, gene_id, raw_input_tablename
+        )
+
+        zscore = calculate_zscore_for_multiple_values_for_single_gene(
+            conn, matrix_id, gene_id, raw_input_tablename
+        )
+        log2_zscore_with_minvals = (
+            calculate_log2_zscore_with_minvals_for_multiple_values_for_single_gene(
+                conn, matrix_id, gene_id, raw_input_tablename2
+            )
+        )
+        log2_zscore_with_no_zeroes = (
+            calculate_log2_zscore_with_no_zeroes_for_multiple_values_for_single_gene(
+                conn, matrix_id, gene_id, raw_input_tablename3
+            )
+        )
+        percent_zeroes = calculate_percent_zeroes_for_single_gene(conn, matrix_id, gene_id)
+
+        df = df.merge(percentile, how='outer', on='label')
+        df = df.merge(kiqr, how='outer', on='label')
+        df = df.merge(zscore, how='outer', on='label')
+        df = df.merge(log2_zscore_with_minvals, how='outer', on='label')
+        df = df.merge(log2_zscore_with_no_zeroes, how='outer', on='label')
+        df['percent_zeroes'] = percent_zeroes
+
+        records = df.to_dict(orient='records')
         usage_notices = get_usage_notices(conn, matrix_id)
         return db.jsonify({"result": {"usage_notices": usage_notices, "records": records}})
 
