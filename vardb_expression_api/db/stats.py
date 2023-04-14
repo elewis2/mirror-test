@@ -557,13 +557,19 @@ def calculate_percentile_for_multiple_values_for_single_gene(
     session_uuid = uuid.uuid5(uuid.NAMESPACE_DNS, session_id)
     tablename_frag = ''.join(str(session_uuid).split('-'))
     matrix_expvals_input = f'mexp_{tablename_frag}'
-    conn.execute(text(f"""
+    conn.execute(
+        text(
+            f"""
         create temp table {matrix_expvals_input}
         as
         select * from {matrix_expvals}
         where matrix_id = :matrix_id
         and gene_id = :gene_id;
-    """), matrix_id=matrix_id, gene_id=gene_id)
+    """
+        ),
+        matrix_id=matrix_id,
+        gene_id=gene_id,
+    )
     expression_value_comparisons = conn.execute(
         text(
             CALCULATE_PERCENTILE_FOR_SINGLE_GENE_FOR_MULTIPLE_INPUTS.format(
