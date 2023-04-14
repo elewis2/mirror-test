@@ -107,8 +107,8 @@ CALCULATE_PERCENTILES = """
             (
             SELECT
                 {input_expvals}.unique_mapped_gene_id_pair,
-                {input_expvals}.expression_value :: float = {matrix_expvals}.expression_value AS matrix_val_is_equal,
-                {input_expvals}.expression_value :: float > {matrix_expvals}.expression_value AS matrix_val_is_lower
+                {input_expvals}.expression_value :: float = round({matrix_expvals}.expression_value::numeric,8) AS matrix_val_is_equal,
+                {input_expvals}.expression_value :: float > round({matrix_expvals}.expression_value::numeric,8) AS matrix_val_is_lower
             FROM
                 {input_expvals},
                 {matrix_expvals}
@@ -188,7 +188,7 @@ CALCULATE_ZSCORE_FOR_SINGLE_GENE = """
 
 CALCULATE_ZSCORE_WITH_VALS_FROM_GENESTATS_FOR_MULTIPLE_VALUES_FOR_SINGLE_GENE = """
     SELECT
-        label, 
+        label,
         CASE
             WHEN round(stdevs_stat_value::numeric, 4) = 0 THEN NULL
             ELSE (input_expression_value - avgs_stat_value )/stdevs_stat_value
@@ -259,9 +259,9 @@ CALCULATE_KIQR_FOR_SINGLE_GENE = """
 CALCULATE_PERCENTILE_FOR_SINGLE_GENE = """
             SELECT
             CASE
-                WHEN expression_value = :input_expression_value THEN 'equal'
-                WHEN expression_value > :input_expression_value THEN 'greater'
-                WHEN expression_value < :input_expression_value THEN 'lower'
+                WHEN round(expression_value::numeric, 8) = :input_expression_value THEN 'equal'
+                WHEN round(expression_value::numeric, 8) > :input_expression_value THEN 'greater'
+                WHEN round(expression_value::numeric, 8) < :input_expression_value THEN 'lower'
                 ELSE NULL
                 END AS expression_value_comparison
             FROM
@@ -281,9 +281,9 @@ CALCULATE_PERCENTILE_FOR_SINGLE_GENE_FOR_MULTIPLE_INPUTS = """
         SELECT
         label,
         CASE
-            WHEN expression_value = input_expression_value THEN 'equal'
-            WHEN expression_value > input_expression_value THEN 'greater'
-            WHEN expression_value < input_expression_value THEN 'lower'
+            WHEN round(expression_value::numeric, 8) = input_expression_value THEN 'equal'
+            WHEN round(expression_value::numeric, 8) > input_expression_value THEN 'greater'
+            WHEN round(expression_value::numeric, 8) < input_expression_value THEN 'lower'
             ELSE NULL
             END AS expression_value_comparison
         FROM

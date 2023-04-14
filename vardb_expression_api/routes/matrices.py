@@ -765,6 +765,7 @@ def gene_stats_single_multi_input_dev(body, matrix_id, gene_id):
 
         output_list = []
 
+        percent_zeroes = calculate_percent_zeroes_for_single_gene(conn, matrix_id, gene_id)
         for df in chunks:
             raw_input_tablename = put_labels_and_expression_values_into_db(conn, df)
 
@@ -817,9 +818,8 @@ def gene_stats_single_multi_input_dev(body, matrix_id, gene_id):
                     conn, matrix_id, gene_id, raw_input_tablename3
                 )
             )
-            percent_zeroes = calculate_percent_zeroes_for_single_gene(conn, matrix_id, gene_id)
 
-            temp_df = df.merge(percentile, how='outer', on='label')
+            df = df.merge(percentile, how='outer', on='label')
             df = df.merge(kiqr, how='outer', on='label')
             df = df.merge(zscore, how='outer', on='label')
             df = df.merge(log2_zscore_with_minvals, how='outer', on='label')
