@@ -6,6 +6,7 @@ from http import HTTPStatus
 import math
 import json
 import pandas as pd
+import numpy as np
 from flask import request
 from flask_smorest import Blueprint, abort
 from marshmallow import Schema, fields, validate
@@ -757,68 +758,78 @@ def gene_stats_single_multi_input_dev(body, matrix_id, gene_id):
 
         check_matrix_access(conn, token, matrix_id)
 
-        df = pd.DataFrame(body['data'], columns=['label', 'expression_value'])
-        raw_input_tablename = put_labels_and_expression_values_into_db(conn, df)
+        chunk_size = 100
+        orig_df = pd.DataFrame(body['data'], columns=['label', 'expression_value'])
+        num_chunks = math.ceil(len(orig_df) / chunk_size)
+        chunks = np.array_split(orig_df, num_chunks)
 
-        def get_log2_expval_with_minval(expression_value):
-            if expression_value < 0.001:
-                expression_value = 0.001
-            return math.log(expression_value, 2)
+        output_list = []
 
-        df['log2_expression_value_with_minval'] = df['expression_value'].apply(
-            get_log2_expval_with_minval
-        )
-        raw_input_tablename2 = put_labels_and_expression_values_into_db(
-            conn,
-            df[['label', 'log2_expression_value_with_minval']],
-            expression_value_key='log2_expression_value_with_minval',
-        )
+        for df in chunks:
+            raw_input_tablename = put_labels_and_expression_values_into_db(conn, df)
 
-        def get_log2_expval_no_zeroes(expression_value):
-            if expression_value == 0:
-                return None
-            return math.log(expression_value, 2)
+            def get_log2_expval_with_minval(expression_value):
+                if expression_value < 0.001:
+                    expression_value = 0.001
+                return math.log(expression_value, 2)
 
-        df['log2_expression_value_no_zeroes'] = df['expression_value'].apply(
-            get_log2_expval_no_zeroes
-        )
-        prepped_df = df[['label', 'log2_expression_value_no_zeroes']].copy()
-        prepped_df = prepped_df[~pd.isnull(prepped_df['log2_expression_value_no_zeroes'])]
-        raw_input_tablename3 = put_labels_and_expression_values_into_db(
-            conn, prepped_df, expression_value_key='log2_expression_value_no_zeroes'
-        )
-
-        percentile = calculate_percentile_for_multiple_values_for_single_gene(
-            conn, matrix_id, gene_id, raw_input_tablename
-        )
-
-        kiqr = calculate_kiqr_for_multiple_values_for_single_gene(
-            conn, matrix_id, gene_id, raw_input_tablename
-        )
-
-        zscore = calculate_zscore_for_multiple_values_for_single_gene(
-            conn, matrix_id, gene_id, raw_input_tablename
-        )
-        log2_zscore_with_minvals = (
-            calculate_log2_zscore_with_minvals_for_multiple_values_for_single_gene(
-                conn, matrix_id, gene_id, raw_input_tablename2
+            df['log2_expression_value_with_minval'] = df['expression_value'].apply(
+                get_log2_expval_with_minval
             )
-        )
-        log2_zscore_with_no_zeroes = (
-            calculate_log2_zscore_with_no_zeroes_for_multiple_values_for_single_gene(
-                conn, matrix_id, gene_id, raw_input_tablename3
+            raw_input_tablename2 = put_labels_and_expression_values_into_db(
+                conn,
+                df[['label', 'log2_expression_value_with_minval']],
+                expression_value_key='log2_expression_value_with_minval',
             )
-        )
-        percent_zeroes = calculate_percent_zeroes_for_single_gene(conn, matrix_id, gene_id)
 
-        df = df.merge(percentile, how='outer', on='label')
-        df = df.merge(kiqr, how='outer', on='label')
-        df = df.merge(zscore, how='outer', on='label')
-        df = df.merge(log2_zscore_with_minvals, how='outer', on='label')
-        df = df.merge(log2_zscore_with_no_zeroes, how='outer', on='label')
-        df['percent_zeroes'] = percent_zeroes
+            def get_log2_expval_no_zeroes(expression_value):
+                if expression_value == 0:
+                    return None
+                return math.log(expression_value, 2)
 
-        records = df.to_dict(orient='records')
+            df['log2_expression_value_no_zeroes'] = df['expression_value'].apply(
+                get_log2_expval_no_zeroes
+            )
+            prepped_df = df[['label', 'log2_expression_value_no_zeroes']].copy()
+            prepped_df = prepped_df[~pd.isnull(prepped_df['log2_expression_value_no_zeroes'])]
+            raw_input_tablename3 = put_labels_and_expression_values_into_db(
+                conn, prepped_df, expression_value_key='log2_expression_value_no_zeroes'
+            )
+
+            percentile = calculate_percentile_for_multiple_values_for_single_gene(
+                conn, matrix_id, gene_id, raw_input_tablename
+            )
+
+            kiqr = calculate_kiqr_for_multiple_values_for_single_gene(
+                conn, matrix_id, gene_id, raw_input_tablename
+            )
+
+            zscore = calculate_zscore_for_multiple_values_for_single_gene(
+                conn, matrix_id, gene_id, raw_input_tablename
+            )
+            log2_zscore_with_minvals = (
+                calculate_log2_zscore_with_minvals_for_multiple_values_for_single_gene(
+                    conn, matrix_id, gene_id, raw_input_tablename2
+                )
+            )
+            log2_zscore_with_no_zeroes = (
+                calculate_log2_zscore_with_no_zeroes_for_multiple_values_for_single_gene(
+                    conn, matrix_id, gene_id, raw_input_tablename3
+                )
+            )
+            percent_zeroes = calculate_percent_zeroes_for_single_gene(conn, matrix_id, gene_id)
+
+            temp_df = df.merge(percentile, how='outer', on='label')
+            df = df.merge(kiqr, how='outer', on='label')
+            df = df.merge(zscore, how='outer', on='label')
+            df = df.merge(log2_zscore_with_minvals, how='outer', on='label')
+            df = df.merge(log2_zscore_with_no_zeroes, how='outer', on='label')
+            df['percent_zeroes'] = percent_zeroes
+            output_list.append(df)
+
+        output_df = pd.concat(output_list)
+
+        records = output_df.to_dict(orient='records')
         usage_notices = get_usage_notices(conn, matrix_id)
         return db.jsonify({"result": {"usage_notices": usage_notices, "records": records}})
 
