@@ -107,8 +107,8 @@ CALCULATE_PERCENTILES = """
             (
             SELECT
                 {input_expvals}.unique_mapped_gene_id_pair,
-                {input_expvals}.expression_value :: float = round({matrix_expvals}.expression_value::numeric,8) AS matrix_val_is_equal,
-                {input_expvals}.expression_value :: float > round({matrix_expvals}.expression_value::numeric,8) AS matrix_val_is_lower
+                {input_expvals}.expression_value :: float = round({matrix_expvals}.expression_value::numeric,6) AS matrix_val_is_equal,
+                {input_expvals}.expression_value :: float > round({matrix_expvals}.expression_value::numeric,6) AS matrix_val_is_lower
             FROM
                 {input_expvals},
                 {matrix_expvals}
@@ -125,7 +125,7 @@ CALCULATE_PERCENT_ZEROES_FOR_ALL_GENES = """
     WITH counts AS (
         SELECT
             gene_id,
-            round(expression_value :: numeric, 8)::float = 0::float AS is_zero,
+            round(expression_value :: numeric, 6)::float = 0::float AS is_zero,
             count(*)
         FROM {matrix_expvals}
         WHERE matrix_id = :matrix_id
@@ -259,9 +259,9 @@ CALCULATE_KIQR_FOR_SINGLE_GENE = """
 CALCULATE_PERCENTILE_FOR_SINGLE_GENE = """
             SELECT
             CASE
-                WHEN round(expression_value::numeric, 8) = :input_expression_value THEN 'equal'
-                WHEN round(expression_value::numeric, 8) > :input_expression_value THEN 'greater'
-                WHEN round(expression_value::numeric, 8) < :input_expression_value THEN 'lower'
+                WHEN round(expression_value::numeric, 6) = :input_expression_value THEN 'equal'
+                WHEN round(expression_value::numeric, 6) > :input_expression_value THEN 'greater'
+                WHEN round(expression_value::numeric, 6) < :input_expression_value THEN 'lower'
                 ELSE NULL
                 END AS expression_value_comparison
             FROM
@@ -281,9 +281,9 @@ CALCULATE_PERCENTILE_FOR_SINGLE_GENE_FOR_MULTIPLE_INPUTS = """
         SELECT
         label,
         CASE
-            WHEN round(expression_value::numeric, 8) = input_expression_value THEN 'equal'
-            WHEN round(expression_value::numeric, 8) > input_expression_value THEN 'greater'
-            WHEN round(expression_value::numeric, 8) < input_expression_value THEN 'lower'
+            WHEN round(expression_value::numeric, 6) = input_expression_value THEN 'equal'
+            WHEN round(expression_value::numeric, 6) > input_expression_value THEN 'greater'
+            WHEN round(expression_value::numeric, 6) < input_expression_value THEN 'lower'
             ELSE NULL
             END AS expression_value_comparison
         FROM
@@ -301,7 +301,7 @@ CALCULATE_PERCENT_ZEROES_FOR_SINGLE_GENE = """
     WITH counts AS (
         SELECT
             gene_id,
-            round(expression_value :: numeric, 8)::float = 0::float AS is_zero,
+            round(expression_value :: numeric, 6)::float = 0::float AS is_zero,
             count(*)
         FROM
             {matrix_expvals}
