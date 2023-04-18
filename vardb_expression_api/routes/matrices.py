@@ -30,17 +30,12 @@ from vardb_expression_api.db.stats import (
     do_stats_on_input_df,
     do_gene_map_for_single_gene,
     do_stats_on_input_analysis_id,
+    do_stats_for_multiple_inputs_on_single_gene,
     CREATE_GENE_MAP,
     GET_GENEMAPPED_INPUT,
     do_spearman_corr_on_input_analysis_id,
     get_expression_for_gene_in_multiple_matrices,
     get_deseq_data_for_cohorts,
-    put_labels_and_expression_values_into_db,
-    calculate_percentile_for_multiple_values_for_single_gene,
-    calculate_kiqr_for_multiple_values_for_single_gene,
-    calculate_zscore_for_multiple_values_for_single_gene,
-    calculate_log2_zscore_with_minvals_for_multiple_values_for_single_gene,
-    calculate_log2_zscore_with_no_zeroes_for_multiple_values_for_single_gene,
 )
 
 from vardb_schema.tables.expression_matrix_tables import (
@@ -742,7 +737,7 @@ def gene_stats_single(body, matrix_id, gene_id):
 )
 @blueprint.arguments(InputExpvalListSchema)
 @blueprint.response(200, result_schema(StatsSchema, many=True))
-def gene_stats_single_multi_input_dev(body, matrix_id, gene_id):
+def gene_stats_single_gene_multi_input(body, matrix_id, gene_id):
     """
     Calculate the stats for a given gene against the current matrix
 
@@ -758,76 +753,8 @@ def gene_stats_single_multi_input_dev(body, matrix_id, gene_id):
 
         check_matrix_access(conn, token, matrix_id)
 
-        chunk_size = 100
-        orig_df = pd.DataFrame(body['data'], columns=['label', 'expression_value'])
-        num_chunks = math.ceil(len(orig_df) / chunk_size)
-        chunks = np.array_split(orig_df, num_chunks)
-
-        output_list = []
-
-        percent_zeroes = calculate_percent_zeroes_for_single_gene(conn, matrix_id, gene_id)
-        for df in chunks:
-            raw_input_tablename = put_labels_and_expression_values_into_db(conn, df)
-
-            def get_log2_expval_with_minval(expression_value):
-                if expression_value < 0.001:
-                    expression_value = 0.001
-                return math.log(expression_value, 2)
-
-            df['log2_expression_value_with_minval'] = df['expression_value'].apply(
-                get_log2_expval_with_minval
-            )
-            raw_input_tablename2 = put_labels_and_expression_values_into_db(
-                conn,
-                df[['label', 'log2_expression_value_with_minval']],
-                expression_value_key='log2_expression_value_with_minval',
-            )
-
-            def get_log2_expval_no_zeroes(expression_value):
-                if expression_value == 0:
-                    return None
-                return math.log(expression_value, 2)
-
-            df['log2_expression_value_no_zeroes'] = df['expression_value'].apply(
-                get_log2_expval_no_zeroes
-            )
-            prepped_df = df[['label', 'log2_expression_value_no_zeroes']].copy()
-            prepped_df = prepped_df[~pd.isnull(prepped_df['log2_expression_value_no_zeroes'])]
-            raw_input_tablename3 = put_labels_and_expression_values_into_db(
-                conn, prepped_df, expression_value_key='log2_expression_value_no_zeroes'
-            )
-
-            percentile = calculate_percentile_for_multiple_values_for_single_gene(
-                conn, matrix_id, gene_id, raw_input_tablename
-            )
-
-            kiqr = calculate_kiqr_for_multiple_values_for_single_gene(
-                conn, matrix_id, gene_id, raw_input_tablename
-            )
-
-            zscore = calculate_zscore_for_multiple_values_for_single_gene(
-                conn, matrix_id, gene_id, raw_input_tablename
-            )
-            log2_zscore_with_minvals = (
-                calculate_log2_zscore_with_minvals_for_multiple_values_for_single_gene(
-                    conn, matrix_id, gene_id, raw_input_tablename2
-                )
-            )
-            log2_zscore_with_no_zeroes = (
-                calculate_log2_zscore_with_no_zeroes_for_multiple_values_for_single_gene(
-                    conn, matrix_id, gene_id, raw_input_tablename3
-                )
-            )
-
-            df = df.merge(percentile, how='outer', on='label')
-            df = df.merge(kiqr, how='outer', on='label')
-            df = df.merge(zscore, how='outer', on='label')
-            df = df.merge(log2_zscore_with_minvals, how='outer', on='label')
-            df = df.merge(log2_zscore_with_no_zeroes, how='outer', on='label')
-            df['percent_zeroes'] = percent_zeroes
-            output_list.append(df)
-
-        output_df = pd.concat(output_list)
+        df = pd.DataFrame(body['data'], columns=['label', 'expression_value'])
+        output_df = do_stats_for_multiple_inputs_on_single_gene(conn, orig_df, matrix_id, gene_id)
 
         records = output_df.to_dict(orient='records')
         usage_notices = get_usage_notices(conn, matrix_id)
