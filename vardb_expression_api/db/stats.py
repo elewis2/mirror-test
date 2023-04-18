@@ -581,6 +581,7 @@ def do_stats_for_multiple_inputs_on_single_gene(
             output_list.append(df)
 
         output_df = pd.concat(output_list)
+        return output_df
 
 
 def put_labels_and_expression_values_into_db(
