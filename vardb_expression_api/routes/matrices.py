@@ -732,9 +732,7 @@ def gene_stats_single(body, matrix_id, gene_id):
         return db.jsonify({"result": {"usage_notices": usage_notices, "records": records}})
 
 
-@blueprint.route(
-    '/<string:matrix_id>/genes/<string:gene_id>/stats-multi-input', methods=['POST']
-)
+@blueprint.route('/<string:matrix_id>/genes/<string:gene_id>/stats-multi-input', methods=['POST'])
 @blueprint.arguments(InputExpvalListSchema)
 @blueprint.response(200, result_schema(StatsSchema, many=True))
 def gene_stats_single_gene_multi_input(body, matrix_id, gene_id):
