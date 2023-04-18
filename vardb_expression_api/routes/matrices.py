@@ -733,7 +733,7 @@ def gene_stats_single(body, matrix_id, gene_id):
 
 
 @blueprint.route(
-    '/<string:matrix_id>/genes/<string:gene_id>/stats-multi-input-dev', methods=['POST']
+    '/<string:matrix_id>/genes/<string:gene_id>/stats-multi-input', methods=['POST']
 )
 @blueprint.arguments(InputExpvalListSchema)
 @blueprint.response(200, result_schema(StatsSchema, many=True))
@@ -741,7 +741,8 @@ def gene_stats_single_gene_multi_input(body, matrix_id, gene_id):
     """
     Calculate the stats for a given gene against the current matrix
 
-    Gets the percentile and kiqr of an expression_value value for a single gene compared to the current matrix
+    Gets percentile, kiqr and zscore for multiple labelled input values
+    for a single gene compared to the current matrix.
     """
     token = validate_token(request)
 
@@ -754,7 +755,7 @@ def gene_stats_single_gene_multi_input(body, matrix_id, gene_id):
         check_matrix_access(conn, token, matrix_id)
 
         df = pd.DataFrame(body['data'], columns=['label', 'expression_value'])
-        output_df = do_stats_for_multiple_inputs_on_single_gene(conn, orig_df, matrix_id, gene_id)
+        output_df = do_stats_for_multiple_inputs_on_single_gene(conn, df, matrix_id, gene_id)
 
         records = output_df.to_dict(orient='records')
         usage_notices = get_usage_notices(conn, matrix_id)
