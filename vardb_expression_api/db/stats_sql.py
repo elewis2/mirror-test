@@ -149,7 +149,7 @@ CALCULATE_PERCENT_ZEROES_FOR_ALL_GENES = """
         END AS zero_count,
         CASE
             WHEN count IS NULL THEN 0
-            ELSE count :: float / sum :: float
+            ELSE (count :: float / sum :: float) * 100.0
         END AS percent_zeroes
     FROM
         totals
@@ -340,7 +340,7 @@ CALCULATE_PERCENT_ZEROES_FOR_SINGLE_GENE = """
         END AS zero_count,
         CASE
             WHEN count IS NULL THEN 0
-            ELSE count :: float / sum :: float
+            ELSE (count :: float / sum :: float) * 100.0
         END AS percent_zeroes
     FROM
         totals
