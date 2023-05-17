@@ -538,10 +538,11 @@ class TestStatsE2EOnInputAnalysisId:
         e_stats = stats[stats.input_gene_id == 'E'].iloc[0]
 
         # two out of three expvals are 0
-        assert round(d_stats.percent_zeroes, 3) == 0.667
+        assert round(d_stats.percent_zeroes, 3) == 66.667
         # no expvals are 0
         assert a_stats.percent_zeroes == 0
         # all expvals are 0
+        assert e_stats.percent_zeroes == 100
 
         assert a_stats.kiqr == expected_kiqr
         assert a_stats.percentile == expected_percentile
