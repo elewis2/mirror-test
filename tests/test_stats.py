@@ -542,6 +542,7 @@ class TestStatsE2EOnInputAnalysisId:
         # no expvals are 0
         assert a_stats.percent_zeroes == 0
         # all expvals are 0
+        assert e_stats.percent_zeroes == 100
 
         assert a_stats.kiqr == expected_kiqr
         assert a_stats.percentile == expected_percentile
