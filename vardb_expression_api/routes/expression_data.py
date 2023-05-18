@@ -144,8 +144,7 @@ def get_data_from_one_analysis(analysis_id, expression_value):
 
     """
         ),
-        analysis_id=analysis_id,
-        permitted_projects=tuple(permitted_projects),
+        {'analysis_id': analysis_id, 'permitted_projects': tuple(permitted_projects)},
     ).fetchall()
 
     if len(analysis) != 1:
@@ -199,7 +198,7 @@ def get_data_from_one_analysis(analysis_id, expression_value):
 
         """
             ),
-            analysis_id=analysis_id,
+            {'analysis_id': analysis_id},
         ).fetchall()
     else:
         results = conn.execute(
@@ -230,7 +229,7 @@ def get_data_from_one_analysis(analysis_id, expression_value):
 
         """
             ),
-            analysis_id=analysis_id,
+            {'analysis_id': analysis_id},
         ).fetchall()
 
     return db.jsonify_result(results)
@@ -258,7 +257,7 @@ def get_project_list():
         pipeline IN :pipelines;
     """
         ),
-        pipelines=tuple(EXPRESSION_PIPELINES),
+        {'pipelines': tuple(EXPRESSION_PIPELINES)},
     ).fetchall()
 
     return db.jsonify_result(project_list)
@@ -365,8 +364,7 @@ def get_project_expression_metadata(project_id):
         order by is_tumour_char desc;
             """
         ),
-        project_id=project_id,
-        pipelines=tuple(EXPRESSION_PIPELINES),
+        {'project_id': project_id, 'pipelines': tuple(EXPRESSION_PIPELINES)},
     ).fetchall()
 
     if not project_metadata:

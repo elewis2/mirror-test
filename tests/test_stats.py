@@ -49,7 +49,8 @@ def prep_db(stats_conn, sft):
     """Populates the gene info and matrix tables in preparation for testing"""
     # prep gene records
     stats_conn.execute(
-        f"""
+        text(
+            f"""
             insert into {sft.gene_models} (id, external_gene_id) values
                 ('A', 'A'),
                 ('C.1', 'C'),
@@ -57,11 +58,13 @@ def prep_db(stats_conn, sft):
             insert into {sft.gene_xref} (id, to_gene_id, from_gene_id) values
                 ('C,X', 'C', 'X');
     """
+        )
     )
 
     matrix_id = 'test_matrix1'
     stats_conn.execute(
-        f"""
+        text(
+            f"""
             insert into {sft.matrix_quartiles} (
                 matrix_id,
                 gene_id,
@@ -125,10 +128,12 @@ def prep_db(stats_conn, sft):
                 ('{matrix_id}', 'E', 'log2_with_no_zeroes_avg', 5),
                 ('{matrix_id}', 'E', 'log2_with_no_zeroes_stdev_ddof1', 7);
             """
+        )
     )
     matrix_id = 'test_matrix2'
     stats_conn.execute(
-        f"""
+        text(
+            f"""
             insert into {sft.matrix_quartiles} (
                 matrix_id,
                 gene_id,
@@ -171,10 +176,12 @@ def prep_db(stats_conn, sft):
                 ('{matrix_id}', 'Y', 'log2_with_no_zeroes_avg', 6),
                 ('{matrix_id}', 'Y', 'log2_with_no_zeroes_stdev_ddof1', 8);
             """
+        )
     )
     matrix_id = 'test_(matrix3)'
     stats_conn.execute(
-        f"""
+        text(
+            f"""
             insert into {sft.matrix_quartiles} (
                 matrix_id,
                 gene_id,
@@ -249,6 +256,7 @@ def prep_db(stats_conn, sft):
                 ('{matrix_id}', 'E', 'log2_with_no_zeroes_avg', 5),
                 ('{matrix_id}', 'E', 'log2_with_no_zeroes_stdev_ddof1', 7);
             """
+        )
     )
 
 
@@ -269,7 +277,7 @@ def prep_stored_analysis(stats_conn, sft):
             (:analysis_id, 'unmappable_gene_id', 30);
     """
         ),
-        analysis_id=analysis_id,
+        {'analysis_id': analysis_id},
     )
 
 

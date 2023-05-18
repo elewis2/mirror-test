@@ -51,7 +51,7 @@ class TestProjectPermissions:
 
             with db.Conn() as conn:
                 permitted_projects = get_permitted_projects(conn=conn, token=content)
-                public_projects = conn.execute(
+                public_projects = conn.execute(text(
                     f"""
                     select project_id, keycloak_role from metadata.keycloak_role
                     where keycloak_role like 'unrestricted%%';

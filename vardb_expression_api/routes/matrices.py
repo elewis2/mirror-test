@@ -385,10 +385,12 @@ def get_matrices():
     """
     conn = db.get_conn()
     matrix_names = conn.execute(
-        f"""
+        text(
+            f"""
         select * from {full_name(ExpressionMatrices)};
 
         """
+        )
     ).fetchall()
     return db.jsonify_result(matrix_names)
 
@@ -424,7 +426,7 @@ def get_libraries_for_matrix(matrix_id):
         matrix_id = :m_id;
     """
     )
-    records = conn.execute(stmt, m_id=matrix_id).fetchall()
+    records = conn.execute(text(stmt), {'m_id': matrix_id}).fetchall()
     records = [dict(row) for row in records]
     usage_notices = get_usage_notices(conn, matrix_id)
     return db.jsonify({"result": {"usage_notices": usage_notices, "records": records}})
@@ -442,7 +444,7 @@ def get_genes_for_matrix(matrix_id):
         stmt = text(
             f"select gene_id from {full_name(ExpressionMatrixGenes)} where matrix_id = :m_id;"
         )
-        records = conn.execute(stmt, m_id=matrix_id).fetchall()
+        records = conn.execute(text(stmt), {'m_id': matrix_id}).fetchall()
         records = [dict(row) for row in records]
         usage_notices = get_usage_notices(conn, matrix_id)
         return db.jsonify({"result": {"usage_notices": usage_notices, "records": records}})
@@ -465,7 +467,7 @@ def get_qc_cohorts_for_matrix(matrix_id):
             from expression_matrices.expression_matrix_qc_values
             where matrix_id = :m_id;"""
         )
-        records = conn.execute(stmt, m_id=matrix_id).fetchall()
+        records = conn.execute(text(stmt), {'m_id': matrix_id}).fetchall()
         records = [dict(row) for row in records]
         usage_notices = get_usage_notices(conn, matrix_id)
         return db.jsonify({"result": {"usage_notices": usage_notices, "records": records}})
@@ -496,7 +498,7 @@ def get_qc_values_for_matrix(matrix_id, cohort_id):
         )
 
         usage_notices = get_usage_notices(conn, matrix_id)
-        records = conn.execute(stmt, m_id=matrix_id, cohort_id=cohort_id).fetchall()
+        records = conn.execute(text(stmt), {'m_id': matrix_id, 'cohort_id': cohort_id}).fetchall()
         if records:
             orig_df = pd.DataFrame(records, columns=records[0].keys())
             df = orig_df[['matrix_gene_id', 'cohort_gene_id']].copy()
@@ -553,7 +555,7 @@ def get_gene_averages_for_matrix(matrix_id):
             from {full_name(ExpressionMatrixGeneFunctions)}
             where matrix_id = :m_id;"""
         )
-        records = conn.execute(stmt, m_id=matrix_id).fetchall()
+        records = conn.execute(text(stmt), {'m_id': matrix_id}).fetchall()
         records = [dict(row) for row in records]
         usage_notices = get_usage_notices(conn, matrix_id)
         return db.jsonify({"result": {"usage_notices": usage_notices, "records": records}})
@@ -581,7 +583,7 @@ def get_quartiles_for_matrix(matrix_id):
         )
 
         usage_notices = get_usage_notices(conn, matrix_id)
-        records = conn.execute(stmt, m_id=matrix_id).fetchall()
+        records = conn.execute(text(stmt), {'m_id': matrix_id}).fetchall()
         records = [dict(row) for row in records]
         return db.jsonify({"result": {"usage_notices": usage_notices, "records": records}})
     else:
@@ -600,7 +602,7 @@ def get_all_expression_values_for_gene_in_matrix(matrix_id, gene_id):
         stmt = text(
             f"select gene_id from {full_name(ExpressionMatrixGenes)} where matrix_id = :m_id;"
         )
-        genes_for_matrix = conn.execute(stmt, m_id=matrix_id).fetchall()
+        genes_for_matrix = conn.execute(text(stmt), {'m_id': matrix_id}).fetchall()
         if gene_id in [item[0] for item in genes_for_matrix]:
             stmt = text(
                 f"""
@@ -609,7 +611,7 @@ def get_all_expression_values_for_gene_in_matrix(matrix_id, gene_id):
             and gene_id = :g_id;
             """
             )
-            records = conn.execute(stmt, m_id=matrix_id, g_id=gene_id).fetchall()
+            records = conn.execute(text(stmt), {'m_id': matrix_id, 'g_id': gene_id}).fetchall()
             records = [dict(row) for row in records]
             usage_notices = get_usage_notices(conn, matrix_id)
             return db.jsonify({"result": {"usage_notices": usage_notices, "records": records}})
@@ -673,7 +675,7 @@ def gene_analysis_stats(matrix_id, analysis_id):
             );
         """
             ),
-            analysis_id=analysis_id,
+            {'analysis_id': analysis_id},
         ).fetchall()[0][0]
         if not analysis_id_found:
             abort(HTTPStatus.NOT_FOUND, 'rsem analysis not found')

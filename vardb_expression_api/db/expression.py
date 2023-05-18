@@ -42,12 +42,12 @@ def load_df_in_chunks(conn, df, tablename, column_names, chunk_size=200):
 
     for chunk in chunks:
         values = chunk.apply(row_to_string, axis=1)
-        conn.execute(
+        conn.execute(text(
             f"""
             insert into {tablename} ({column_list})
             values {','.join(values.to_list())};
         """
-        )
+        ))
 
 
 def put_gene_ids_and_expression_values_into_db(
@@ -65,14 +65,14 @@ def put_gene_ids_and_expression_values_into_db(
         chunk_size: the size of chunk to use.
     """
 
-    conn.execute(
+    conn.execute(text(
         f"""
     DROP TABLE IF EXISTS { temp_tablename } CASCADE;
 
     CREATE temp TABLE { temp_tablename } (gene_id text, expression_value float);
 
     """
-    )
+    ))
     if df.empty:
         return
 
@@ -82,13 +82,13 @@ def put_gene_ids_and_expression_values_into_db(
 
     for chunk in chunks:
         values = chunk.apply(lambda row: f"('{row.gene_id}',{row.expression_value})", axis=1)
-        conn.execute(
+        conn.execute(text(
             f"""
             insert into {temp_tablename} (gene_id, expression_value)
             values {','.join(values.to_list())};
 
         """
-        )
+        ))
 
 
 def put_rsem_analysis_into_own_table(
@@ -106,14 +106,14 @@ def put_rsem_analysis_into_own_table(
         temp_tablename: the name to use for the gene-id/expression_value table
         df: the df containing the data to input
     """
-    conn.execute(
+    conn.execute(text(
         f"""
     DROP TABLE IF EXISTS { temp_tablename } CASCADE;
 
     CREATE temp TABLE { temp_tablename } (gene_id text, expression_value float);
 
     """
-    )
+    ))
 
     conn.execute(
         text(
@@ -125,8 +125,8 @@ def put_rsem_analysis_into_own_table(
         ;
 
     """
-        ),
-        analysis_id=analysis_id,
+        )),
+        {'analysis_id':analysis_id},
     )
 
 
@@ -148,14 +148,14 @@ def put_rsem_analysis_subset_into_own_table(
         temp_tablename: the name to use for the gene-id/expression_value table
         df: the df containing the data to input
     """
-    conn.execute(
+    conn.execute(text(
         f"""
     DROP TABLE IF EXISTS { temp_tablename } CASCADE;
 
     CREATE temp TABLE { temp_tablename } (gene_id text, expression_value float);
 
     """
-    )
+    ))
 
     conn.execute(
         text(
@@ -169,9 +169,9 @@ def put_rsem_analysis_subset_into_own_table(
         and list_name = :list_name;
         ;
     """
-        ),
-        list_name=gene_list_name,
-        analysis_id=analysis_id,
+        )),
+        {'list_name':gene_list_name,
+        'analysis_id'analysis_id},
     )
 
 
@@ -217,7 +217,7 @@ def verify_matrix_id(
             );
         """
     )
-    matrix_id_found = conn.execute(stmt, m_id=matrix_id).fetchall()[0][0]
+    matrix_id_found = conn.execute(text(stmt, {'m_id':matrix_id}).fetchall()[0][0]
     return matrix_id_found
 
 
@@ -253,7 +253,7 @@ def check_matrix_access(
         where id = :matrix_id;
     """
         ),
-        matrix_id=matrix_id,
+        {'matrix_id':matrix_id},
     ).fetchall()
 
     if not matrix_project_ids:
@@ -286,7 +286,7 @@ def get_permitted_projects(conn, token, keycloak_roles=full_name(KeycloakRole)):
     """
     user_roles = token['realm_access']['roles']
     user_roles.extend(PUBLIC_ACCESS_ROLES)
-    all_roles = conn.execute(
+    all_roles = conn.execute(text(
         f"""
     SELECT
         keycloak_role,
@@ -297,7 +297,7 @@ def get_permitted_projects(conn, token, keycloak_roles=full_name(KeycloakRole)):
         keycloak_role;
 
     """
-    ).fetchall()
+    )).fetchall()
     roles_dict = {
         item['keycloak_role']: item['project_ids']
         for item in all_roles
@@ -314,7 +314,7 @@ def get_all_projects(conn):
 
     Returns a list of project_ids for all projects.
     """
-    all_roles = conn.execute(
+    all_roles = conn.execute(text(
         """
     SELECT
         keycloak_role,
@@ -325,7 +325,7 @@ def get_all_projects(conn):
         keycloak_role;
 
     """
-    ).fetchall()
+    )).fetchall()
     roles_dict = {item['keycloak_role']: item['project_ids'] for item in all_roles}
     all_projects = []
     _ = [all_projects.extend(item) for item in roles_dict.values()]
@@ -365,7 +365,7 @@ def get_usage_notices(
         where usage_notice is not null;
     """
         ),
-        matrix_id=matrix_id,
+        {'matrix_id':matrix_id},
     ).fetchall()
     usage_notices = [item[0] for item in usage_notices]
     return usage_notices

@@ -88,7 +88,7 @@ def run_kiqr_sql_test(conn, test_schema, q1, q2, q3, input_val):
                 input_expvals=input_expvals, matrix_quartiles=test_schema.matrix_quartiles
             )
         ),
-        matrix_id=matrix_id,
+        {'matrix_id': matrix_id},
     ).fetchall()
     return results
 
@@ -544,7 +544,8 @@ class TestGetAllStats:
         matrix_id = f'test{test_id}_matrix'
         input_expvals = f'test{test_id}_inputs_{session_id}'
         stats_conn.execute(
-            f"""
+            text(
+                f"""
             create temp table {input_expvals} (
                 input_gene_id text,
                 unique_mapped_gene_id_pair text,
@@ -606,6 +607,7 @@ class TestGetAllStats:
                 ('{matrix_id}', 'E', 'log2_with_minval_stdev_ddof1', 3),
                 ('{matrix_id}', 'E', 'log2_with_no_zeroes_avg', 5),
                 ('{matrix_id}', 'E', 'log2_with_no_zeroes_stdev_ddof1', 7); """
+            )
         )
         df = get_all_stats(
             conn=stats_conn,
@@ -705,31 +707,37 @@ def spearman_calcs_df(session_id, stats_conn, sft):
     matrix_id = f'test_{test_id}_matrix'
 
     stats_conn.execute(
-        f"""
+        text(
+            f"""
         create temp table {input_expvals} (
             unique_mapped_gene_id_pair text,
             mapped_gene_id text,
             expression_value float
             );
             """
+        )
     )
 
     for val in range(0, len(SPEARMAN_INPUT_EXPVALS)):
         stats_conn.execute(
-            f"""
+            text(
+                f"""
         insert into {input_expvals} (unique_mapped_gene_id_pair, mapped_gene_id, expression_value)
             values
             ('gene_{val},gene_{val}','gene_{val}', {SPEARMAN_INPUT_EXPVALS[val]});
         """
+            )
         )
     for analysis_id in SPEARMAN_ANALYSIS_DATA.keys():
         analysis = SPEARMAN_ANALYSIS_DATA[analysis_id]
         for val in range(0, len(analysis)):
             stats_conn.execute(
-                f"""
+                text(
+                    f"""
             insert into {sft.matrix_expvals} (matrix_id, gene_id, expression_value, analysis_id) values
                 ('{matrix_id}', 'gene_{val}', {analysis[val]}, '{analysis_id}');
                 """
+                )
             )
     results = stats_conn.execute(
         text(

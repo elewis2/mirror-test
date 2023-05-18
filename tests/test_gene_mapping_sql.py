@@ -38,8 +38,7 @@ def genemap_conn(test_app, sft):
 
 
 def run_genemapping(conn, sft, matrix_id, test_input, test_output):
-    conn.execute(
-        text(
+    conn.execute(text(
             CREATE_GENE_MAP.format(
                 tablename=test_output,
                 matrix_genes=sft.matrix_genes,
@@ -48,10 +47,10 @@ def run_genemapping(conn, sft, matrix_id, test_input, test_output):
                 raw_input_table=test_input,
             ),
         ),
-        matrix_id=matrix_id,
+        {'matrix_id': matrix_id},
     )
 
-    output = conn.execute(f'select * from {test_output};').fetchall()
+    output = conn.execute(text(f'select * from {test_output};'}).fetchall()
     return output
 
 
@@ -62,13 +61,13 @@ class TestGeneMapping:
         test_output = f'output_{test_id}'
         matrix_id = f'matrix_{test_id}'
 
-        genemap_conn.execute(
+        genemap_conn.execute(text(
             f"""
             create temp table {test_input} (gene_id text, expression_value float);
             insert into {test_input} values ('A', 1.0);
             insert into {sft.matrix_genes} (matrix_id, gene_id) values ('{matrix_id}', 'A');
         """
-        )
+        ))
         output = run_genemapping(genemap_conn, sft, matrix_id, test_input, test_output)
         assert len(output) > 0
 
@@ -78,13 +77,13 @@ class TestGeneMapping:
         test_output = f'output_{test_id}'
         matrix_id = f'matrix_{test_id}'
 
-        genemap_conn.execute(
+        genemap_conn.execute(text(
             f"""
             create temp table {test_input} (gene_id text, expression_value float);
             insert into {test_input} values ('A', 1.0);
             insert into {sft.matrix_genes} (matrix_id, gene_id) values ('{matrix_id}', 'A');
         """
-        )
+        ))
         output = run_genemapping(genemap_conn, sft, matrix_id, test_input, test_output)
         assert len(output) == 1
         matches = {item['input_gene_id']: item['mapped_gene_id'] for item in output}
@@ -96,13 +95,13 @@ class TestGeneMapping:
         test_output = f'output_{test_id}'
         matrix_id = f'matrix_{test_id}'
 
-        genemap_conn.execute(
+        genemap_conn.execute(text(
             f"""
             create temp table {test_input} (gene_id text, expression_value float);
             insert into {test_input} values ('unmatchable_gene', 1.0);
             insert into {sft.matrix_genes} (matrix_id, gene_id) values ('{matrix_id}', 'A');
         """
-        )
+        ))
         output = run_genemapping(genemap_conn, sft, matrix_id, test_input, test_output)
         assert len(output) == 1
         matches = {item['input_gene_id']: item['mapped_gene_id'] for item in output}
@@ -114,14 +113,14 @@ class TestGeneMapping:
         test_output = f'output_{test_id}'
         matrix_id = f'matrix_{test_id}'
 
-        genemap_conn.execute(
+        genemap_conn.execute(text(
             f"""
             create temp table {test_input} (gene_id text, expression_value float);
             insert into {test_input} values ('Y', 3.0);
             insert into {sft.matrix_genes} (matrix_id, gene_id) values ('{matrix_id}', 'X');
             insert into {sft.gene_xref} (id, to_gene_id, from_gene_id) values ('Y,X', 'Y', 'X');
         """
-        )
+        ))
 
         output = run_genemapping(genemap_conn, sft, matrix_id, test_input, test_output)
         assert len(output) == 1
@@ -134,14 +133,14 @@ class TestGeneMapping:
         test_output = f'output_{test_id}'
         matrix_id = f'matrix_{test_id}'
 
-        genemap_conn.execute(
+        genemap_conn.execute(text(
             f"""
             create temp table {test_input} (gene_id text, expression_value float);
             insert into {test_input} values ('B', 3.0);
             insert into {sft.matrix_genes} (matrix_id, gene_id) values ('{matrix_id}', 'B.1');
             insert into {sft.gene_models} (id, external_gene_id) values ('B.1', 'B'), ('B.2', 'B');
         """
-        )
+        ))
 
         output = run_genemapping(genemap_conn, sft, matrix_id, test_input, test_output)
         assert len(output) == 1
@@ -154,14 +153,14 @@ class TestGeneMapping:
         test_output = f'output_{test_id}'
         matrix_id = f'matrix_{test_id}'
 
-        genemap_conn.execute(
+        genemap_conn.execute(text(
             f"""
             create temp table {test_input} (gene_id text, expression_value float);
             insert into {test_input} values ('C.1', 3.0);
             insert into {sft.matrix_genes} (matrix_id, gene_id) values ('{matrix_id}', 'C.2');
             insert into {sft.gene_models} (id, external_gene_id) values ('C.2', 'C'), ('C.1', 'C');
         """
-        )
+        ))
         output = run_genemapping(genemap_conn, sft, matrix_id, test_input, test_output)
         assert len(output) == 1
         matches = {item['input_gene_id']: item['mapped_gene_id'] for item in output}
@@ -173,7 +172,7 @@ class TestGeneMapping:
         test_output = f'output_{test_id}'
         matrix_id = f'matrix_{test_id}'
 
-        genemap_conn.execute(
+        genemap_conn.execute(text(
             f"""
             create temp table {test_input} (gene_id text, expression_value float);
             insert into {test_input} values ('D.1', 3.0);
@@ -190,7 +189,7 @@ class TestGeneMapping:
             insert into {sft.gene_xref} (id, to_gene_id, from_gene_id) values
                 ('D.1,D_to_gene_id', 'D.1', 'D_to_gene_id');
         """
-        )
+        ))
         output = run_genemapping(genemap_conn, sft, matrix_id, test_input, test_output)
         matches = [item.unique_mapped_gene_id_pair for item in output]
         matches.sort()

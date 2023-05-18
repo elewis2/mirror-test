@@ -91,7 +91,7 @@ def calculate_kiqrs(
     """
     result_proxy = conn.execute(
         text(CALCULATE_KIQRS.format(input_expvals=input_vals, matrix_quartiles=matrix_quartiles)),
-        matrix_id=matrix_id,
+        {'matrix_id': matrix_id},
     )
     keys = result_proxy.keys()
     if keys != ['unique_mapped_gene_id_pair', 'kiqr']:
@@ -128,7 +128,7 @@ def calculate_percentiles(
 
     result_proxy = conn.execute(
         text(CALCULATE_PERCENTILES.format(input_expvals=input_vals, matrix_expvals=matrix_expvals)),
-        matrix_id=matrix_id,
+        {'matrix_id': matrix_id},
     )
     keys = result_proxy.keys()
     if keys != ['unique_mapped_gene_id_pair', 'percentile']:
@@ -163,7 +163,7 @@ def calculate_zscores(
 
     result_proxy = conn.execute(
         text(CALCULATE_ZSCORES.format(input_expvals=input_vals, matrix_genefuncs=matrix_genefuncs)),
-        matrix_id=matrix_id,
+        {'matrix_id': matrix_id},
     )
     keys = result_proxy.keys()
     if keys != ['unique_mapped_gene_id_pair', 'zscore']:
@@ -189,9 +189,7 @@ def calculate_normalized_log2_minval_zscores(
                 processed_expression_value=processed_expression_value,
             )
         ),
-        matrix_id=matrix_id,
-        avg=avg,
-        stdev=stdev,
+        {'matrix_id': matrix_id, 'avg': avg, 'stdev': stdev},
     )
     keys = result_proxy.keys()
     if keys != ['unique_mapped_gene_id_pair', 'zscore']:
@@ -224,9 +222,7 @@ def calculate_normalized_log2_no_zeroes_zscores(
                 processed_expression_value=processed_expression_value,
             )
         ),
-        matrix_id=matrix_id,
-        avg=avg,
-        stdev=stdev,
+        {'matrix_id': matrix_id, 'avg': avg, 'stdev': stdev},
     )
     keys = result_proxy.keys()
     if keys != ['unique_mapped_gene_id_pair', 'zscore']:
@@ -242,7 +238,7 @@ def calculate_percent_zeroes(
 ) -> None:
     result_proxy = conn.execute(
         text(CALCULATE_PERCENT_ZEROES_FOR_ALL_GENES.format(matrix_expvals=matrix_expvals)),
-        matrix_id=matrix_id,
+        {'matrix_id': matrix_id},
     )
     keys = result_proxy.keys()
     if 'mapped_gene_id' not in keys or 'percent_zeroes' not in keys:
@@ -282,7 +278,7 @@ def get_all_stats(
         VardbMicroError if the sql results have unexpected columns
 
     """
-    gene_mappings = conn.execute(GET_GENEMAPPED_INPUT.format(genemapped_input=input_vals))
+    gene_mappings = conn.execute(text(GET_GENEMAPPED_INPUT.format(genemapped_input=input_vals)))
     keys = gene_mappings.keys()
     if keys != [
         'input_gene_id',
@@ -388,7 +384,7 @@ def create_matrix_gene_to_input_gene_map(
                 raw_input_table=raw_input_table,
             )
         ),
-        matrix_id=matrix_id,
+        {'matrix_id': matrix_id},
     )
 
     return mapped_gene_ids
@@ -600,12 +596,14 @@ def put_labels_and_expression_values_into_db(
     raw_input_tablename = f'microsv_raw_input_{tablename_frag}'
 
     conn.execute(
-        f"""
+        text(
+            f"""
     DROP TABLE IF EXISTS { raw_input_tablename } CASCADE;
 
     CREATE temp TABLE { raw_input_tablename } (label text, input_expression_value float);
 
     """
+        )
     )
     if df.empty:
         return
@@ -623,11 +621,13 @@ def put_labels_and_expression_values_into_db(
 
         values = chunk.apply(get_values, axis=1)
         conn.execute(
-            f"""
+            text(
+                f"""
             insert into {raw_input_tablename} (label, input_expression_value)
             values {','.join(values.to_list())};
 
         """
+            )
         )
     return raw_input_tablename
 
@@ -653,8 +653,7 @@ def calculate_percentile_for_multiple_values_for_single_gene(
         and gene_id = :gene_id;
     """
         ),
-        matrix_id=matrix_id,
-        gene_id=gene_id,
+        {'matrix_id': matrix_id, 'gene_id': gene_id},
     )
     expression_value_comparisons = conn.execute(
         text(
@@ -662,8 +661,7 @@ def calculate_percentile_for_multiple_values_for_single_gene(
                 matrix_expvals=matrix_expvals_input, input_expvals=raw_input_tablename
             )
         ),
-        matrix_id=matrix_id,
-        gene_id=gene_id,
+        {'matrix_id': matrix_id, 'gene_id': gene_id},
     ).fetchall()
     df = pd.DataFrame(expression_value_comparisons, columns=['label', 'value', 'count'])
     df_labels = df[['label']].drop_duplicates()
@@ -711,9 +709,7 @@ def calculate_percentile_for_single_gene(
     """
     expression_value_comparisons = conn.execute(
         text(CALCULATE_PERCENTILE_FOR_SINGLE_GENE.format(matrix_expvals=matrix_expvals)),
-        matrix_id=matrix_id,
-        gene_id=gene_id,
-        input_expression_value=expression_value,
+        {'matrix_id': matrix_id, 'gene_id': gene_id, 'input_expression_value': expression_value},
     ).fetchall()
     df = pd.DataFrame(expression_value_comparisons, columns=['expression_value_comparisons'])
     total_record_count = df.shape[0]
@@ -749,8 +745,7 @@ def calculate_kiqr_for_multiple_values_for_single_gene(
                 matrix_quartiles=matrix_quartiles, input_expvals=raw_input_tablename
             )
         ),
-        matrix_id=matrix_id,
-        gene_id=gene_id,
+        {'matrix_id': matrix_id, 'gene_id': gene_id},
     ).fetchall()
     df = pd.DataFrame(kiqr, columns=['label', 'kiqr'])
     return df
@@ -778,9 +773,7 @@ def calculate_kiqr_for_single_gene(
     """
     kiqr = conn.execute(
         text(CALCULATE_KIQR_FOR_SINGLE_GENE.format(matrix_quartiles=matrix_quartiles)),
-        input_expression_value=expression_value,
-        matrix_id=matrix_id,
-        gene_id=gene_id,
+        {'matrix_id': matrix_id, 'gene_id': gene_id, 'input_expression_value': expression_value},
     ).fetchall()
     return kiqr[0]['kiqr']
 
@@ -811,8 +804,7 @@ def calculate_zscore_for_multiple_values_for_single_gene(
                 matrix_genefuncs=matrix_genefuncs, input_expvals=raw_input_tablename
             )
         ),
-        matrix_id=matrix_id,
-        gene_id=gene_id,
+        {'matrix_id': matrix_id, 'gene_id': gene_id},
     ).fetchall()
     df = pd.DataFrame(zscore, columns=['label', 'zscore'])
     return df
@@ -840,9 +832,7 @@ def calculate_zscore_for_single_gene(
     """
     zscore = conn.execute(
         text(CALCULATE_ZSCORE_FOR_SINGLE_GENE.format(matrix_genefuncs=matrix_genefuncs)),
-        input_expression_value=expression_value,
-        matrix_id=matrix_id,
-        gene_id=gene_id,
+        {'matrix_id': matrix_id, 'gene_id': gene_id, 'input_expression_value': expression_value},
     ).fetchall()
     return zscore[0]['zscore']
 
@@ -860,10 +850,12 @@ def calculate_log2_zscore_with_minvals_for_multiple_values_for_single_gene(
                 matrix_genestats=matrix_genestats, input_expvals=raw_input_tablename
             )
         ),
-        stdev_stat_type='log2_with_minval_stdev_ddof1',
-        avg_stat_type='log2_with_minval_avg',
-        matrix_id=matrix_id,
-        gene_id=gene_id,
+        {
+            'matrix_id': matrix_id,
+            'gene_id': gene_id,
+            'avg_stat_type': 'log2_with_minval_avg',
+            'stdev_stat_type': 'log2_with_minval_stdev_ddof1',
+        },
     ).fetchall()
     df = pd.DataFrame(zscore, columns=['label', 'zscore_for_log2_with_minvals'])
     return df
@@ -887,11 +879,13 @@ def calculate_log2_zscore_with_minvals_for_single_gene(
                 matrix_genestats=matrix_genestats
             )
         ),
-        stdev_stat_type='log2_with_minval_stdev_ddof1',
-        avg_stat_type='log2_with_minval_avg',
-        input_expression_value=input_expression_value,
-        matrix_id=matrix_id,
-        gene_id=gene_id,
+        {
+            'matrix_id': matrix_id,
+            'gene_id': gene_id,
+            'input_expression_value': input_expression_value,
+            'avg_stat_type': 'log2_with_minval_avg',
+            'stdev_stat_type': 'log2_with_minval_stdev_ddof1',
+        },
     ).fetchall()
     if zscore:
         return zscore[0]['zscore']
@@ -911,10 +905,12 @@ def calculate_log2_zscore_with_no_zeroes_for_multiple_values_for_single_gene(
                 matrix_genestats=matrix_genestats, input_expvals=raw_input_tablename
             )
         ),
-        stdev_stat_type='log2_with_no_zeroes_stdev_ddof1',
-        avg_stat_type='log2_with_no_zeroes_avg',
-        matrix_id=matrix_id,
-        gene_id=gene_id,
+        {
+            'matrix_id': matrix_id,
+            'gene_id': gene_id,
+            'avg_stat_type': 'log2_with_no_zeroes_avg',
+            'stdev_stat_type': 'log2_with_no_zeroes_stdev_ddof1',
+        },
     ).fetchall()
     df = pd.DataFrame(zscore, columns=['label', 'zscore_on_log2_with_no_zeroes'])
     return df
@@ -937,11 +933,13 @@ def calculate_log2_zscore_with_no_zeroes_for_single_gene(
                 matrix_genestats=matrix_genestats
             )
         ),
-        stdev_stat_type='log2_with_no_zeroes_stdev_ddof1',
-        avg_stat_type='log2_with_no_zeroes_avg',
-        input_expression_value=input_expression_value,
-        matrix_id=matrix_id,
-        gene_id=gene_id,
+        {
+            'matrix_id': matrix_id,
+            'gene_id': gene_id,
+            'input_expression_value': input_expression_value,
+            'avg_stat_type': 'log2_with_no_zeroes_avg',
+            'stdev_stat_type': 'log2_with_no_zeroes_stdev_ddof1',
+        },
     ).fetchall()
     if zscore:
         return zscore[0]['zscore']
@@ -956,8 +954,7 @@ def calculate_percent_zeroes_for_single_gene(
 ):
     zero_percents = conn.execute(
         text(CALCULATE_PERCENT_ZEROES_FOR_SINGLE_GENE.format(matrix_expvals=matrix_expvals)),
-        matrix_id=matrix_id,
-        gene_id=gene_id,
+        {'matrix_id': matrix_id, 'gene_id': gene_id},
     ).fetchall()
     if len(zero_percents) == 1:
         return zero_percents[0]['percent_zeroes']
@@ -988,14 +985,15 @@ def do_gene_map_for_single_gene(
                 matrix_genes=full_name(ExpressionMatrixGenes),
             )
         ),
-        matrix_id=matrix_id,
-        input_gene_id=gene_id,
+        {'matrix_id': matrix_id, 'input_gene_id': gene_id},
     )
 
     mapped_ids = conn.execute(
-        f"""
+        text(
+            f"""
         select distinct mapped_gene_id as gene_id from {output_table};
     """
+        )
     ).fetchall()
 
     return mapped_ids
@@ -1068,28 +1066,28 @@ def do_spearman_corr_on_input_analysis_id(
         gene_list_table=gene_list_table,
         gene_list_name=gene_list_name,
     )
-    raw_input_exists = conn.execute(
+    raw_input_exists = conn.execute(text
         f'select exists (select * from {raw_input_tablename});'
-    ).fetchall()[0][0]
+    )).fetchall()[0][0]
     if not raw_input_exists:
         return {'output': [], 'gene_list': [], 'gene_list_name': gene_list_name}
     mapped_input_values = create_matrix_gene_to_input_gene_map(
         conn, session_id, matrix_id, raw_input_tablename, matrix_genes, gene_model, gene_xref
     )
-    gene_list = conn.execute(
+    gene_list = conn.execute(text(
         f"""
         select input_gene_id as list_gene_id,
         unique_mapped_gene_id_pair is not null as gene_used
         from {mapped_input_values};
     """
-    ).fetchall()
+    )).fetchall()
     output = conn.execute(
         text(
             CALCULATE_SPEARMAN_CORRELATION.format(
                 input_expvals=mapped_input_values, matrix_expvals=matrix_expvals
             )
         ),
-        matrix_id=matrix_id,
+        {'matrix_id': matrix_id},
     ).fetchall()
 
     return {'output': output, 'gene_list': gene_list, 'gene_list_name': gene_list_name}
@@ -1107,7 +1105,7 @@ def get_expression_for_gene_in_multiple_matrices(
         from {gigm}
         where external_gene_id = :gene_id;
     """
-    gene_id_list = conn.execute(text(gene_query.format(gigm=gigm)), gene_id=gene_id).fetchall()
+    gene_id_list = conn.execute(text(gene_query.format(gigm=gigm)), {'gene_id':gene_id}).fetchall()
     gene_id_list = [item[0] for item in gene_id_list]
 
     stmt = """
@@ -1128,8 +1126,8 @@ def get_expression_for_gene_in_multiple_matrices(
     """
     output = conn.execute(
         text(stmt.format(matrix_covg=matrix_covg)),
-        matrix_ids=tuple(matrix_list),
-        gene_id_list=tuple(gene_id_list),
+        {'matrix_ids':tuple(matrix_list),
+        'gene_id_list':tuple(gene_id_list)},
     ).fetchall()
     return output
 
@@ -1141,6 +1139,6 @@ def get_deseq_data_for_cohorts(conn, cohort_a_id, cohort_b_id, deseq='expression
         and cohort_b_id = :cohort_b_id;
     """
     output = conn.execute(
-        text(stmt.format(deseq=deseq)), cohort_a_id=cohort_a_id, cohort_b_id=cohort_b_id
+        text(stmt.format(deseq=deseq)), {'cohort_a_id':cohort_a_id, 'cohort_b_id':cohort_b_id}
     ).fetchall()
     return output
