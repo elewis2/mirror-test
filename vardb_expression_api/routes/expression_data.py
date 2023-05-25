@@ -128,10 +128,10 @@ def get_data_from_one_analysis(analysis_id, expression_value):
     conn = db.get_conn()
 
     permitted_projects = get_permitted_projects(conn, token)
-
-    analysis = conn.execute(
-        text(
-            """
+    with conn.begin():
+        analysis = conn.execute(
+            text(
+                """
     SELECT
         DISTINCT pipeline,
         mba.project_id
@@ -143,9 +143,9 @@ def get_data_from_one_analysis(analysis_id, expression_value):
         AND mba.project_id IN :permitted_projects;
 
     """
-        ),
-        {'analysis_id': analysis_id, 'permitted_projects': tuple(permitted_projects)},
-    ).fetchall()
+            ),
+            {'analysis_id': analysis_id, 'permitted_projects': tuple(permitted_projects)},
+        ).fetchall()
 
     if len(analysis) != 1:
         abort(
@@ -169,9 +169,10 @@ def get_data_from_one_analysis(analysis_id, expression_value):
     tablename = PIPELINE_TABLENAMES[pipeline]
 
     if tablename == 'external_rsem':
-        results = conn.execute(
-            text(
-                f"""
+        with conn.begin():
+            results = conn.execute(
+                text(
+                    f"""
         SELECT DISTINCT
             external_gene_id AS gene_id,
             external_gene_id_version AS gene_version,
@@ -197,13 +198,14 @@ def get_data_from_one_analysis(analysis_id, expression_value):
             and expression_unit ilike '%%{expression_value}%%';
 
         """
-            ),
-            {'analysis_id': analysis_id},
-        ).fetchall()
+                ),
+                {'analysis_id': analysis_id},
+            ).fetchall()
     else:
-        results = conn.execute(
-            text(
-                f"""
+        with conn.begin():
+            results = conn.execute(
+                text(
+                    f"""
         SELECT DISTINCT
             external_gene_id AS gene_id,
             external_gene_id_version AS gene_version,
@@ -228,9 +230,9 @@ def get_data_from_one_analysis(analysis_id, expression_value):
             mba.id = :analysis_id;
 
         """
-            ),
-            {'analysis_id': analysis_id},
-        ).fetchall()
+                ),
+                {'analysis_id': analysis_id},
+            ).fetchall()
 
     return db.jsonify_result(results)
 
@@ -241,10 +243,10 @@ def get_project_list():
     """
     Get a list of names and ids of all projects that have expression data."""
     conn = db.get_conn()
-
-    project_list = conn.execute(
-        text(
-            """
+    with conn.begin():
+        project_list = conn.execute(
+            text(
+                """
     SELECT
         DISTINCT project_id,
         name AS project_name,
@@ -256,9 +258,9 @@ def get_project_list():
     WHERE
         pipeline IN :pipelines;
     """
-        ),
-        {'pipelines': tuple(EXPRESSION_PIPELINES)},
-    ).fetchall()
+            ),
+            {'pipelines': tuple(EXPRESSION_PIPELINES)},
+        ).fetchall()
 
     return db.jsonify_result(project_list)
 
@@ -287,10 +289,10 @@ def get_project_expression_metadata(project_id):
             HTTPStatus.FORBIDDEN,
             exc='You do not have permission to access data from this project.',
         )
-
-    project_metadata = conn.execute(
-        text(
-            """
+    with conn.begin():
+        project_metadata = conn.execute(
+            text(
+                """
     SELECT
         DISTINCT
         proj.name AS project_name,
@@ -363,9 +365,9 @@ def get_project_expression_metadata(project_id):
         AND mba.pipeline IN :pipelines
         order by is_tumour_char desc;
             """
-        ),
-        {'project_id': project_id, 'pipelines': tuple(EXPRESSION_PIPELINES)},
-    ).fetchall()
+            ),
+            {'project_id': project_id, 'pipelines': tuple(EXPRESSION_PIPELINES)},
+        ).fetchall()
 
     if not project_metadata:
         abort(HTTPStatus.NOT_FOUND, exc='no data found for this project id')
