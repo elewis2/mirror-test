@@ -107,8 +107,8 @@ CALCULATE_PERCENTILES = """
             (
             SELECT
                 {input_expvals}.unique_mapped_gene_id_pair,
-                {input_expvals}.expression_value :: float = {matrix_expvals}.expression_value AS matrix_val_is_equal,
-                {input_expvals}.expression_value :: float > {matrix_expvals}.expression_value AS matrix_val_is_lower
+                {input_expvals}.expression_value :: float = round({matrix_expvals}.expression_value::numeric,6) AS matrix_val_is_equal,
+                {input_expvals}.expression_value :: float > round({matrix_expvals}.expression_value::numeric,6) AS matrix_val_is_lower
             FROM
                 {input_expvals},
                 {matrix_expvals}
@@ -125,7 +125,7 @@ CALCULATE_PERCENT_ZEROES_FOR_ALL_GENES = """
     WITH counts AS (
         SELECT
             gene_id,
-            round(expression_value :: numeric, 8)::float = 0::float AS is_zero,
+            round(expression_value :: numeric, 6)::float = 0::float AS is_zero,
             count(*)
         FROM {matrix_expvals}
         WHERE matrix_id = :matrix_id
@@ -149,13 +149,28 @@ CALCULATE_PERCENT_ZEROES_FOR_ALL_GENES = """
         END AS zero_count,
         CASE
             WHEN count IS NULL THEN 0
-            ELSE count :: float / sum :: float
+            ELSE (count :: float / sum :: float) * 100.0
         END AS percent_zeroes
     FROM
         totals
         LEFT JOIN zero_counts USING (gene_id)
     ;
     """
+
+CALCULATE_ZSCORE_FOR_MULTIPLE_VALUES_FOR_SINGLE_GENE = """
+    SELECT
+        label,
+        CASE
+            WHEN expression_value_stddev = 0 THEN NULL
+            ELSE (input_expression_value - expression_value_avg) /expression_value_stddev
+        END AS zscore
+    FROM
+        {matrix_genefuncs}
+    CROSS JOIN {input_expvals}
+    WHERE
+        matrix_id = :matrix_id
+        AND gene_id = :gene_id;
+"""
 
 
 CALCULATE_ZSCORE_FOR_SINGLE_GENE = """
@@ -170,6 +185,31 @@ CALCULATE_ZSCORE_FOR_SINGLE_GENE = """
             matrix_id = :matrix_id
             AND gene_id = :gene_id;
 """
+
+CALCULATE_ZSCORE_WITH_VALS_FROM_GENESTATS_FOR_MULTIPLE_VALUES_FOR_SINGLE_GENE = """
+    SELECT
+        label,
+        CASE
+            WHEN round(stdevs_stat_value::numeric, 4) = 0 THEN NULL
+            ELSE (input_expression_value - avgs_stat_value )/stdevs_stat_value
+        END AS zscore
+    FROM
+        (
+        SELECT
+            stdevs.stat_value as stdevs_stat_value,
+            avgs.stat_value as avgs_stat_value
+        FROM
+            {matrix_genestats} stdevs
+            join {matrix_genestats} avgs using (matrix_id, gene_id)
+        WHERE
+            stdevs.stat_type = :stdev_stat_type
+            and avgs.stat_type = :avg_stat_type
+            and matrix_id = :matrix_id
+            AND gene_id = :gene_id
+        ) t
+    CROSS JOIN {input_expvals};
+"""
+
 
 CALCULATE_ZSCORE_WITH_VALS_FROM_GENESTATS_FOR_SINGLE_GENE = """
     SELECT
@@ -188,6 +228,21 @@ CALCULATE_ZSCORE_WITH_VALS_FROM_GENESTATS_FOR_SINGLE_GENE = """
 """
 
 
+CALCULATE_KIQR_FOR_MULTIPLE_VALUES_FOR_SINGLE_GENE = """
+    SELECT
+        label,
+            CASE
+                WHEN expression_value_q3 = expression_value_q1 THEN NULL
+                ELSE (input_expression_value - expression_value_q2) /(expression_value_q3 - expression_value_q1)
+            END AS kiqr
+        FROM
+            {matrix_quartiles}
+        CROSS JOIN {input_expvals}
+        WHERE
+            matrix_id = :matrix_id
+            AND gene_id = :gene_id;
+    """
+
 CALCULATE_KIQR_FOR_SINGLE_GENE = """
         SELECT
             CASE
@@ -204,9 +259,9 @@ CALCULATE_KIQR_FOR_SINGLE_GENE = """
 CALCULATE_PERCENTILE_FOR_SINGLE_GENE = """
             SELECT
             CASE
-                WHEN expression_value = :input_expression_value THEN 'equal'
-                WHEN expression_value > :input_expression_value THEN 'greater'
-                WHEN expression_value < :input_expression_value THEN 'lower'
+                WHEN round(expression_value::numeric, 6) = :input_expression_value THEN 'equal'
+                WHEN round(expression_value::numeric, 6) > :input_expression_value THEN 'greater'
+                WHEN round(expression_value::numeric, 6) < :input_expression_value THEN 'lower'
                 ELSE NULL
                 END AS expression_value_comparison
             FROM
@@ -216,12 +271,37 @@ CALCULATE_PERCENTILE_FOR_SINGLE_GENE = """
                 AND gene_id = :gene_id;
     """
 
+CALCULATE_PERCENTILE_FOR_SINGLE_GENE_FOR_MULTIPLE_INPUTS = """
+    SELECT
+    label,
+    expression_value_comparison,
+    count(*)
+    FROM
+    (
+        SELECT
+        label,
+        CASE
+            WHEN round(expression_value::numeric, 6) = input_expression_value THEN 'equal'
+            WHEN round(expression_value::numeric, 6) > input_expression_value THEN 'greater'
+            WHEN round(expression_value::numeric, 6) < input_expression_value THEN 'lower'
+            ELSE NULL
+            END AS expression_value_comparison
+        FROM
+            {matrix_expvals}
+        CROSS JOIN {input_expvals}
+        WHERE
+            matrix_id = :matrix_id
+            AND gene_id = :gene_id
+    ) t
+    GROUP BY 1, 2;
+"""
+
 
 CALCULATE_PERCENT_ZEROES_FOR_SINGLE_GENE = """
     WITH counts AS (
         SELECT
             gene_id,
-            round(expression_value :: numeric, 8)::float = 0::float AS is_zero,
+            round(expression_value :: numeric, 6)::float = 0::float AS is_zero,
             count(*)
         FROM
             {matrix_expvals}
@@ -260,7 +340,7 @@ CALCULATE_PERCENT_ZEROES_FOR_SINGLE_GENE = """
         END AS zero_count,
         CASE
             WHEN count IS NULL THEN 0
-            ELSE count :: float / sum :: float
+            ELSE (count :: float / sum :: float) * 100.0
         END AS percent_zeroes
     FROM
         totals

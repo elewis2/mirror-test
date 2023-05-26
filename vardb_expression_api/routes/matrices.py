@@ -3,8 +3,10 @@ Provides the expression endpoints.
 """
 import uuid
 from http import HTTPStatus
+import math
 import json
 import pandas as pd
+import numpy as np
 from flask import request
 from flask_smorest import Blueprint, abort
 from marshmallow import Schema, fields, validate
@@ -28,12 +30,14 @@ from vardb_expression_api.db.stats import (
     do_stats_on_input_df,
     do_gene_map_for_single_gene,
     do_stats_on_input_analysis_id,
+    do_stats_for_multiple_inputs_on_single_gene,
     CREATE_GENE_MAP,
     GET_GENEMAPPED_INPUT,
     do_spearman_corr_on_input_analysis_id,
     get_expression_for_gene_in_multiple_matrices,
     get_deseq_data_for_cohorts,
 )
+
 from vardb_schema.tables.expression_matrix_tables import (
     ExpressionMatrices,
     ExpressionMatrixGenes,
@@ -134,7 +138,6 @@ class LibrarySchema(Schema):
 
 class InputRpkmSchema(Schema):
     expression_value = fields.Float(
-        required=True,
         metadata={
             'description': 'The experimental expression_value value for the current gene to compare to the current matrix'
         },
@@ -150,6 +153,32 @@ class InputRpkmGeneSchema(InputRpkmSchema):
 class InputRpkmGeneListSchema(Schema):
     data = fields.List(
         fields.Nested(InputRpkmGeneSchema), required=True, validate=validate.Length(min=1)
+    )
+
+
+class InputExpvalSchema(Schema):
+    expression_value = fields.Float(
+        metadata={
+            'description': 'The experimental expression_value value for the current gene to compare to the current matrix'
+        },
+    )
+    label = fields.String()
+
+
+class InputExpvalListSchema(InputExpvalSchema):
+    data = fields.List(fields.Nested(InputExpvalSchema))
+
+
+class InputExpvalGeneSchema(InputExpvalSchema):
+    gene_id = fields.String(
+        required=True, metadata={'description': 'The ID of the gene as it appears in the matrix'}
+    )
+    expression_values = fields.List(fields.Nested(InputExpvalSchema))
+
+
+class InputExpvalGeneListSchema(Schema):
+    data = fields.List(
+        fields.Nested(InputExpvalGeneSchema), required=True, validate=validate.Length(min=1)
     )
 
 
@@ -699,6 +728,34 @@ def gene_stats_single(body, matrix_id, gene_id):
                 "percent_zeroes": percent_zeroes,
             }
         ]
+        usage_notices = get_usage_notices(conn, matrix_id)
+        return db.jsonify({"result": {"usage_notices": usage_notices, "records": records}})
+
+
+@blueprint.route('/<string:matrix_id>/genes/<string:gene_id>/stats-multi-input', methods=['POST'])
+@blueprint.arguments(InputExpvalListSchema)
+@blueprint.response(200, result_schema(StatsSchema, many=True))
+def gene_stats_single_gene_multi_input(body, matrix_id, gene_id):
+    """
+    Calculate the stats for a given gene against the current matrix
+
+    Gets percentile, kiqr and zscore for multiple labelled input values
+    for a single gene compared to the current matrix.
+    """
+    token = validate_token(request)
+
+    with db.Conn() as conn:
+        matrix_id_found = verify_matrix_id(conn, matrix_id)
+
+        if not matrix_id_found:
+            abort(HTTPStatus.NOT_FOUND, 'matrix id not found')
+
+        check_matrix_access(conn, token, matrix_id)
+
+        df = pd.DataFrame(body['data'], columns=['label', 'expression_value'])
+        output_df = do_stats_for_multiple_inputs_on_single_gene(conn, df, matrix_id, gene_id)
+
+        records = output_df.to_dict(orient='records')
         usage_notices = get_usage_notices(conn, matrix_id)
         return db.jsonify({"result": {"usage_notices": usage_notices, "records": records}})
 
