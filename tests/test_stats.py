@@ -40,7 +40,8 @@ def stats_conn(test_app, sft):
         _ = client.post('token', json=data)
 
         with db.Conn() as conn:
-            create_schema_for_test_in_db(conn, sft)
+            with conn.begin():
+                create_schema_for_test_in_db(conn, sft)
             yield conn
 
 
@@ -48,8 +49,10 @@ def stats_conn(test_app, sft):
 def prep_db(stats_conn, sft):
     """Populates the gene info and matrix tables in preparation for testing"""
     # prep gene records
-    stats_conn.execute(
-        f"""
+    with stats_conn.begin():
+        stats_conn.execute(
+            text(
+                f"""
             insert into {sft.gene_models} (id, external_gene_id) values
                 ('A', 'A'),
                 ('C.1', 'C'),
@@ -57,11 +60,14 @@ def prep_db(stats_conn, sft):
             insert into {sft.gene_xref} (id, to_gene_id, from_gene_id) values
                 ('C,X', 'C', 'X');
     """
-    )
+            )
+        )
 
     matrix_id = 'test_matrix1'
-    stats_conn.execute(
-        f"""
+    with stats_conn.begin():
+        stats_conn.execute(
+            text(
+                f"""
             insert into {sft.matrix_quartiles} (
                 matrix_id,
                 gene_id,
@@ -125,10 +131,13 @@ def prep_db(stats_conn, sft):
                 ('{matrix_id}', 'E', 'log2_with_no_zeroes_avg', 5),
                 ('{matrix_id}', 'E', 'log2_with_no_zeroes_stdev_ddof1', 7);
             """
-    )
+            )
+        )
     matrix_id = 'test_matrix2'
-    stats_conn.execute(
-        f"""
+    with stats_conn.begin():
+        stats_conn.execute(
+            text(
+                f"""
             insert into {sft.matrix_quartiles} (
                 matrix_id,
                 gene_id,
@@ -171,10 +180,13 @@ def prep_db(stats_conn, sft):
                 ('{matrix_id}', 'Y', 'log2_with_no_zeroes_avg', 6),
                 ('{matrix_id}', 'Y', 'log2_with_no_zeroes_stdev_ddof1', 8);
             """
-    )
+            )
+        )
     matrix_id = 'test_(matrix3)'
-    stats_conn.execute(
-        f"""
+    with stats_conn.begin():
+        stats_conn.execute(
+            text(
+                f"""
             insert into {sft.matrix_quartiles} (
                 matrix_id,
                 gene_id,
@@ -249,7 +261,8 @@ def prep_db(stats_conn, sft):
                 ('{matrix_id}', 'E', 'log2_with_no_zeroes_avg', 5),
                 ('{matrix_id}', 'E', 'log2_with_no_zeroes_stdev_ddof1', 7);
             """
-    )
+            )
+        )
 
 
 @pytest.fixture()
@@ -257,9 +270,10 @@ def prep_stored_analysis(stats_conn, sft):
     # create a temp table to store the input analysis. this
     # is equivalent (for these tests) to data.rsem_genes
     analysis_id = 'test_analysis_id'
-    stats_conn.execute(
-        text(
-            f"""
+    with stats_conn.begin():
+        stats_conn.execute(
+            text(
+                f"""
         insert into {sft.stored_expvals} (analysis_id, gene_id, tpm) values
             (:analysis_id, 'A', 10),
             (:analysis_id, 'B', 20),
@@ -268,9 +282,9 @@ def prep_stored_analysis(stats_conn, sft):
             (:analysis_id, 'E', 30),
             (:analysis_id, 'unmappable_gene_id', 30);
     """
-        ),
-        analysis_id=analysis_id,
-    )
+            ),
+            {'analysis_id': analysis_id},
+        )
 
 
 def run_stats_on_input_df(conn, df, matrix_id, schema_for_test):

@@ -17,7 +17,8 @@ def jsonify_result(result_list: List) -> Dict:
     Returns:
         (json): jsonified sql query results.
     """
-    return jsonify({'result': [dict(row) for row in result_list]})
+
+    return jsonify({'result': [row._asdict() for row in result_list]})
 
 
 def set_conn():
