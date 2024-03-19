@@ -132,7 +132,6 @@ def get_data_from_one_analysis(analysis_id, expression_value):
 
     permitted_projects = get_permitted_projects(conn, token)
     with conn.begin():
-
         analysis = conn.execute(
             text(
                 """
