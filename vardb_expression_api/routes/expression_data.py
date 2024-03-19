@@ -1,6 +1,7 @@
 """
 Provides the expression endpoints.
 """
+
 from http import HTTPStatus
 
 from flask import request
@@ -301,8 +302,9 @@ def get_project_expression_metadata(project_id):
     with conn.begin():
         actual_project_id = project_id
         # check whether the input id is an alternate id
-        check_for_alternate_project = conn.execute(text(
-            f"""
+        check_for_alternate_project = conn.execute(
+            text(
+                f"""
             SELECT DISTINCT
             project_id,
             altname
@@ -310,26 +312,31 @@ def get_project_expression_metadata(project_id):
             where altname = :input_project_id;
             """
             ),
-          {'input_project_id': project_id},
+            {'input_project_id': project_id},
         ).fetchall()
 
         # make sure the alternate id is not also a regular id
-        check_for_main_project = conn.execute(text(
-            f"""
+        check_for_main_project = conn.execute(
+            text(
+                f"""
             SELECT
             project_id
             from metadata.project
             where project_id = :input_project_id;
             """
             ),
-          {'input_project_id': project_id},
+            {'input_project_id': project_id},
         ).fetchall()
 
         if len(check_for_alternate_project) > 1:
-            raise Exception("data exception: multiple alternate project names pointing to different project ids")
+            raise Exception(
+                "data exception: multiple alternate project names pointing to different project ids"
+            )
         if len(check_for_alternate_project) == 1:
             if len(check_for_main_project) > 1:
-                raise Exception("data exception: alternate project name and main project id are the same")
+                raise Exception(
+                    "data exception: alternate project name and main project id are the same"
+                )
             else:
                 actual_project_id = check_for_alternate_project[0][0]
 
