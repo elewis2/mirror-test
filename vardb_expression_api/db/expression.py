@@ -352,6 +352,7 @@ def get_all_projects(conn):
     _ = [all_projects.extend(item) for item in roles_dict.values()]
     return all_projects
 
+
 def get_project_ids_for_alternate_project_references(conn, token):
     """
     Gets a dict of alternate project references to main project ids in the db.

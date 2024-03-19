@@ -14,7 +14,7 @@ from vardb_expression_api.db.expression import (
     get_permitted_projects,
     get_usage_notices,
     get_all_projects,
-    get_project_ids_for_alternate_project_references
+    get_project_ids_for_alternate_project_references,
 )
 
 EXPRESSION_PIPELINES = [
@@ -304,7 +304,9 @@ def get_project_expression_metadata(project_id):
                 HTTPStatus.NOT_FOUND,
                 exc='This project does not exist.',
             )
-    import pdb; pdb.set_trace()
+    import pdb
+
+    pdb.set_trace()
     if actual_project_id not in permitted_projects:
         abort(
             HTTPStatus.FORBIDDEN,
