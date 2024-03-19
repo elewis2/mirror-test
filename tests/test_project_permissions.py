@@ -96,7 +96,9 @@ class TestProjectPermissions:
                     ).fetchall()
 
                 public_and_pog_projects = [x[0] for x in public_and_pog_projects]
-                public_and_pog_projects = [item for item in public_and_pog_projects if item is not None]
+                public_and_pog_projects = [
+                    item for item in public_and_pog_projects if item is not None
+                ]
                 public_and_pog_projects.sort()
 
                 permitted_projects = [item for item in permitted_projects if item is not None]
