@@ -304,9 +304,7 @@ def get_project_expression_metadata(project_id):
                 HTTPStatus.NOT_FOUND,
                 exc='This project does not exist.',
             )
-    import pdb
 
-    pdb.set_trace()
     if actual_project_id not in permitted_projects:
         abort(
             HTTPStatus.FORBIDDEN,
