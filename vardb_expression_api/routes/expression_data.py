@@ -247,16 +247,25 @@ def get_project_list():
         project_list = conn.execute(
             text(
                 """
-    SELECT
-        DISTINCT project_id,
-        name AS project_name,
+    SELECT DISTINCT
+        project_id,
+        project_name,
         usage_notice
-    FROM
-        metadata.basic_analysis
-        JOIN metadata.project ON (project_id = project.id)
-        JOIN metadata.keycloak_role using (project_id)
-    WHERE
-        pipeline IN :pipelines;
+        string_agg(altname, ',') as alternate_project_reference
+    FROM (
+        SELECT DISTINCT project_id,
+            name AS project_name,
+            usage_notice,
+            altname
+        FROM
+            metadata.basic_analysis
+            JOIN metadata.project ON (project_id = project.id)
+            JOIN metadata.keycloak_role using (project_id)
+            LEFT JOIN metadata.alternate_project_name using (project_id)
+        WHERE
+            pipeline IN :pipelines
+        ) t
+    GROUP BY 1, 2, 3;
     """
             ),
             {'pipelines': tuple(EXPRESSION_PIPELINES)},
@@ -290,6 +299,40 @@ def get_project_expression_metadata(project_id):
             exc='You do not have permission to access data from this project.',
         )
     with conn.begin():
+        actual_project_id = project_id
+        # check whether the input id is an alternate id
+        check_for_alternate_project = conn.execute(text(
+            f"""
+            SELECT DISTINCT
+            project_id,
+            altname
+            from metadata.alternate_project_name
+            where altname = :input_project_id;
+            """
+            ),
+          {'input_project_id': project_id},
+        ).fetchall()
+
+        # make sure the alternate id is not also a regular id
+        check_for_main_project = conn.execute(text(
+            f"""
+            SELECT
+            project_id
+            from metadata.project
+            where project_id = :input_project_id;
+            """
+            ),
+          {'input_project_id': project_id},
+        ).fetchall()
+
+        if len(check_for_alternate_project) > 1:
+            raise Exception("data exception: multiple alternate project names pointing to different project ids")
+        if len(check_for_alternate_project) == 1:
+            if len(check_for_main_project) > 1:
+                raise Exception("data exception: alternate project name and main project id are the same")
+            else:
+                actual_project_id = check_for_alternate_project[0][0]
+
         project_metadata = conn.execute(
             text(
                 """
@@ -366,7 +409,7 @@ def get_project_expression_metadata(project_id):
         order by is_tumour_char desc;
             """
             ),
-            {'project_id': project_id, 'pipelines': tuple(EXPRESSION_PIPELINES)},
+            {'project_id': actual_project_id, 'pipelines': tuple(EXPRESSION_PIPELINES)},
         ).fetchall()
 
     if not project_metadata:
