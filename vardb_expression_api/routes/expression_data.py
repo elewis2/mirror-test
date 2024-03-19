@@ -14,6 +14,7 @@ from vardb_expression_api.db.expression import (
     get_permitted_projects,
     get_usage_notices,
     get_all_projects,
+    get_project_ids_for_alternate_project_references
 )
 
 EXPRESSION_PIPELINES = [
@@ -55,6 +56,7 @@ class ProjectListSchema(Schema):
     project_name = fields.String()
     project_id = fields.String()
     usage_notices = fields.String()
+    alternate_project_references = fields.String()
 
 
 class ProjectSchema(Schema):
@@ -130,6 +132,7 @@ def get_data_from_one_analysis(analysis_id, expression_value):
 
     permitted_projects = get_permitted_projects(conn, token)
     with conn.begin():
+
         analysis = conn.execute(
             text(
                 """
@@ -288,57 +291,66 @@ def get_project_expression_metadata(project_id):
 
     permitted_projects = get_permitted_projects(conn, token)
     all_projects = get_all_projects(conn)
+    alternate_project_references = get_project_ids_for_alternate_project_references(conn, token)
 
+    actual_project_id = project_id
+
+    # check project_id is in the db - either main project id or alternate reference
     if project_id not in all_projects:
-        abort(
-            HTTPStatus.NOT_FOUND,
-            exc='This project does not exist.',
-        )
-    elif project_id not in permitted_projects:
+        if alternate_project_references.get(project_id, None) is not None:
+            actual_project_id = alternate_project_references[project_id]
+        else:
+            abort(
+                HTTPStatus.NOT_FOUND,
+                exc='This project does not exist.',
+            )
+    import pdb; pdb.set_trace()
+    if actual_project_id not in permitted_projects:
         abort(
             HTTPStatus.FORBIDDEN,
             exc='You do not have permission to access data from this project.',
         )
     with conn.begin():
-        actual_project_id = project_id
-        # check whether the input id is an alternate id
-        check_for_alternate_project = conn.execute(
-            text(
-                f"""
-            SELECT DISTINCT
-            project_id,
-            altname
-            from metadata.alternate_project_name
-            where altname = :input_project_id;
-            """
-            ),
-            {'input_project_id': project_id},
-        ).fetchall()
+        if False:
+            actual_project_id = project_id
+            # check whether the input id is an alternate id
+            check_for_alternate_project = conn.execute(
+                text(
+                    f"""
+                SELECT DISTINCT
+                project_id,
+                altname
+                from metadata.alternate_project_name
+                where altname = :input_project_id;
+                """
+                ),
+                {'input_project_id': project_id},
+            ).fetchall()
 
-        # make sure the alternate id is not also a regular id
-        check_for_main_project = conn.execute(
-            text(
-                f"""
-            SELECT
-            project_id
-            from metadata.project
-            where project_id = :input_project_id;
-            """
-            ),
-            {'input_project_id': project_id},
-        ).fetchall()
+            # make sure the alternate id is not also a regular id
+            check_for_main_project = conn.execute(
+                text(
+                    f"""
+                SELECT
+                id as project_id
+                from metadata.project
+                where id = :input_project_id;
+                """
+                ),
+                {'input_project_id': project_id},
+            ).fetchall()
 
-        if len(check_for_alternate_project) > 1:
-            raise Exception(
-                "data exception: multiple alternate project names pointing to different project ids"
-            )
-        if len(check_for_alternate_project) == 1:
-            if len(check_for_main_project) > 1:
+            if len(check_for_alternate_project) > 1:
                 raise Exception(
-                    "data exception: alternate project name and main project id are the same"
+                    "data exception: multiple alternate project names pointing to different project ids"
                 )
-            else:
-                actual_project_id = check_for_alternate_project[0][0]
+            if len(check_for_alternate_project) == 1:
+                if len(check_for_main_project) > 1:
+                    raise Exception(
+                        "data exception: alternate project name and main project id are the same"
+                    )
+                else:
+                    actual_project_id = check_for_alternate_project[0][0]
 
         project_metadata = conn.execute(
             text(
