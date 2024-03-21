@@ -131,6 +131,8 @@ def get_data_from_one_analysis(analysis_id, expression_value):
     conn = db.get_conn()
 
     permitted_projects = get_permitted_projects(conn, token)
+
+    import pdb; pdb.set_trace()
     with conn.begin():
         analysis = conn.execute(
             text(
@@ -149,6 +151,7 @@ def get_data_from_one_analysis(analysis_id, expression_value):
             ),
             {'analysis_id': analysis_id, 'permitted_projects': tuple(permitted_projects)},
         ).fetchall()
+    import pdb; pdb.set_trace()
 
     if len(analysis) != 1:
         abort(
@@ -156,7 +159,7 @@ def get_data_from_one_analysis(analysis_id, expression_value):
             exc='analysis_id not found with a permitted project id, or more than one record found',
         )
 
-    pipeline = analysis[0]['pipeline']
+    pipeline = analysis[0][0]
 
     if pipeline not in PIPELINE_EXPVALS.keys():
         abort(HTTPStatus.NOT_FOUND, exc=f'unknown pipeline. may not be expression: {pipeline}')
