@@ -310,47 +310,6 @@ def get_project_expression_metadata(project_id):
             exc='You do not have permission to access data from this project.',
         )
     with conn.begin():
-        if False:
-            actual_project_id = project_id
-            # check whether the input id is an alternate id
-            check_for_alternate_project = conn.execute(
-                text(
-                    f"""
-                SELECT DISTINCT
-                project_id,
-                altname
-                from metadata.alternate_project_name
-                where altname = :input_project_id;
-                """
-                ),
-                {'input_project_id': project_id},
-            ).fetchall()
-
-            # make sure the alternate id is not also a regular id
-            check_for_main_project = conn.execute(
-                text(
-                    f"""
-                SELECT
-                id as project_id
-                from metadata.project
-                where id = :input_project_id;
-                """
-                ),
-                {'input_project_id': project_id},
-            ).fetchall()
-
-            if len(check_for_alternate_project) > 1:
-                raise Exception(
-                    "data exception: multiple alternate project names pointing to different project ids"
-                )
-            if len(check_for_alternate_project) == 1:
-                if len(check_for_main_project) > 1:
-                    raise Exception(
-                        "data exception: alternate project name and main project id are the same"
-                    )
-                else:
-                    actual_project_id = check_for_alternate_project[0][0]
-
         project_metadata = conn.execute(
             text(
                 """
