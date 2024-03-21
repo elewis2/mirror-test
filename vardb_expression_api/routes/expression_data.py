@@ -132,7 +132,6 @@ def get_data_from_one_analysis(analysis_id, expression_value):
 
     permitted_projects = get_permitted_projects(conn, token)
 
-    import pdb; pdb.set_trace()
     with conn.begin():
         analysis = conn.execute(
             text(
@@ -151,7 +150,6 @@ def get_data_from_one_analysis(analysis_id, expression_value):
             ),
             {'analysis_id': analysis_id, 'permitted_projects': tuple(permitted_projects)},
         ).fetchall()
-    import pdb; pdb.set_trace()
 
     if len(analysis) != 1:
         abort(
