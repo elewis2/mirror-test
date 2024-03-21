@@ -499,7 +499,7 @@ class TestPercentileSql:
             8,
             9,
         ]
-        expected_output = percentileofscore(expvals, input_val, kind='mean')
+        expected_output = round(percentileofscore(expvals, input_val, kind='mean'), 8)
         output = run_percentile_sql_test(stats_conn, sft, expvals, input_val)
         df = pd.DataFrame(output, columns=output[0]._mapping.keys())
         assert df[df.unique_mapped_gene_id_pair == 'A,A'].iloc[0].percentile == expected_output
@@ -507,7 +507,7 @@ class TestPercentileSql:
     def test_percentile_sql_correct_when_all_vals_are_0(self, stats_conn, sft):
         input_val = 5
         expvals = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
-        expected_output = percentileofscore(expvals, input_val, kind='mean')
+        expected_output = round(percentileofscore(expvals, input_val, kind='mean'), 8)
         output = run_percentile_sql_test(stats_conn, sft, expvals, input_val)
         df = pd.DataFrame(output, columns=output[0]._mapping.keys())
         assert df[df.unique_mapped_gene_id_pair == 'A,A'].iloc[0].percentile == expected_output
@@ -515,7 +515,7 @@ class TestPercentileSql:
     def test_percentile_sql_correct_when_all_input_val_is_0(self, stats_conn, sft):
         input_val = 0
         expvals = [1, 2, 3, 4, 5, 6, 7]
-        expected_output = percentileofscore(expvals, input_val, kind='mean')
+        expected_output = round(percentileofscore(expvals, input_val, kind='mean'), 8)
         output = run_percentile_sql_test(stats_conn, sft, expvals, input_val)
         df = pd.DataFrame(output, columns=output[0]._mapping.keys())
         assert df[df.unique_mapped_gene_id_pair == 'A,A'].iloc[0].percentile == expected_output
@@ -525,7 +525,7 @@ class TestPercentileSql:
     ):
         input_val = 0
         expvals = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
-        expected_output = percentileofscore(expvals, input_val, kind='mean')
+        expected_output = round(percentileofscore(expvals, input_val, kind='mean'), 8)
         output = run_percentile_sql_test(stats_conn, sft, expvals, input_val)
         df = pd.DataFrame(output, columns=output[0]._mapping.keys())
         assert df[df.unique_mapped_gene_id_pair == 'A,A'].iloc[0].percentile == expected_output
@@ -535,7 +535,7 @@ class TestPercentileSql:
     ):
         input_val = 5
         expvals = [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 2]
-        expected_output = percentileofscore(expvals, input_val, kind='mean')
+        expected_output = round(percentileofscore(expvals, input_val, kind='mean'), 8)
         output = run_percentile_sql_test(stats_conn, sft, expvals, input_val)
         df = pd.DataFrame(output, columns=output[0]._mapping.keys())
         assert df[df.unique_mapped_gene_id_pair == 'A,A'].iloc[0].percentile == expected_output
@@ -543,7 +543,7 @@ class TestPercentileSql:
     def test_percentile_sql_correct_when_input_val_equals_matrix_vals(self, stats_conn, sft):
         input_val = 5
         expvals = [5, 5, 5, 5, 5, 5, 5, 1, 1, 2]
-        expected_output = percentileofscore(expvals, input_val, kind='mean')
+        expected_output = round(percentileofscore(expvals, input_val, kind='mean'), 8)
         output = run_percentile_sql_test(stats_conn, sft, expvals, input_val)
         df = pd.DataFrame(output, columns=output[0]._mapping.keys())
         assert df[df.unique_mapped_gene_id_pair == 'A,A'].iloc[0].percentile == expected_output

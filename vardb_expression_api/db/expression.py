@@ -347,10 +347,32 @@ def get_all_projects(conn):
     """
             )
         ).fetchall()
-    roles_dict = {item['keycloak_role']: item['project_ids'] for item in all_roles}
+    roles_dict = {item[0]: item[1] for item in all_roles}
     all_projects = []
     _ = [all_projects.extend(item) for item in roles_dict.values()]
     return all_projects
+
+
+def get_project_ids_for_alternate_project_references(conn, token):
+    """
+    Gets a dict of alternate project references to main project ids in the db.
+
+    """
+    with conn.begin():
+        all_alts = conn.execute(
+            text(
+                """
+    SELECT DISTINCT
+        altname,
+        project_id
+    FROM
+        metadata.alternate_project_name;
+
+    """
+            )
+        ).fetchall()
+    alts_dict = {item[0]: item[1] for item in all_alts}
+    return alts_dict
 
 
 def get_usage_notices(
