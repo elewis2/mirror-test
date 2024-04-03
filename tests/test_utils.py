@@ -5,6 +5,7 @@ import pytest
 import pandas as pd
 from vardb_expression_api import db
 import jwt
+from sqlalchemy import text
 
 from vardb_expression_api.db.expression import (
     put_gene_ids_and_expression_values_into_db,
@@ -42,8 +43,10 @@ def utils_conn(test_app, matrix_lookup, keycloak_roles):
         result = client.post('token', json=data)
 
         with db.Conn() as conn:
-            conn.execute(
-                f"""
+            with conn.begin():
+                conn.execute(
+                    text(
+                        f"""
                 create temp table {matrix_lookup}
                 (id text, project_ids text[], entry_date date, deleted bool);
 
@@ -53,10 +56,13 @@ def utils_conn(test_app, matrix_lookup, keycloak_roles):
                 usage_notice text,
                 keycloak_role text);
             """
-            )
+                    )
+                )
 
-            conn.execute(
-                f"""
+            with conn.begin():
+                conn.execute(
+                    text(
+                        f"""
 
                 insert into {matrix_lookup} values
                 ('test_matrix_1', ARRAY['pog'], now(), False),
@@ -74,7 +80,8 @@ def utils_conn(test_app, matrix_lookup, keycloak_roles):
                 ('proj_with_usage_notice', 'proj_with_usage_notice', 'test_usage_notice', 'pog_role');
 
             """
-            )
+                    )
+                )
 
             yield conn
 
@@ -105,7 +112,8 @@ class TestPutGeneIdsAndExpressionDataIntoDB:
         df = pd.DataFrame()
         tablename = f'test{test_id}_utils'
         put_gene_ids_and_expression_values_into_db(conn=utils_conn, temp_tablename=tablename, df=df)
-        loaded_values = utils_conn.execute(f'select * from {tablename};')
+        with utils_conn.begin():
+            loaded_values = utils_conn.execute(text(f'select * from {tablename};'))
         assert loaded_values.keys() == ['gene_id', 'expression_value']
         assert len(loaded_values.fetchall()) == 0
 
@@ -114,7 +122,8 @@ class TestPutGeneIdsAndExpressionDataIntoDB:
         df = pd.DataFrame([['A', 1], ['B', 2]], columns=['gene_id', 'expression_value'])
         tablename = f'test{test_id}_utils'
         put_gene_ids_and_expression_values_into_db(conn=utils_conn, temp_tablename=tablename, df=df)
-        loaded_values = utils_conn.execute(f'select * from {tablename};').fetchall()
+        with utils_conn.begin():
+            loaded_values = utils_conn.execute(text(f'select * from {tablename};')).fetchall()
         assert len(loaded_values) == 2
         assert loaded_values[0] == ('A', 1.0)
         assert loaded_values[1] == ('B', 2.0)
@@ -129,7 +138,8 @@ class TestPutGeneIdsAndExpressionDataIntoDB:
         put_gene_ids_and_expression_values_into_db(
             conn=utils_conn, temp_tablename=tablename, df=df, chunk_size=3
         )
-        loaded_values = utils_conn.execute(f'select * from {tablename};').fetchall()
+        with utils_conn.begin():
+            loaded_values = utils_conn.execute(text(f'select * from {tablename};')).fetchall()
         assert len(loaded_values) == 5
         assert loaded_values[0] == ('A', 1.0)
         assert loaded_values[1] == ('B', 2.0)
@@ -160,7 +170,8 @@ class TestPutGeneIdsAndExpressionDataIntoDB:
         )
         tablename = f'test{test_id}_utils'
         put_gene_ids_and_expression_values_into_db(conn=utils_conn, temp_tablename=tablename, df=df)
-        loaded_values = utils_conn.execute(f'select * from {tablename};').fetchall()
+        with utils_conn.begin():
+            loaded_values = utils_conn.execute(text(f'select * from {tablename};')).fetchall()
         assert len(loaded_values) == 2
         assert loaded_values[0] == ('A', 5.0)
         assert loaded_values[1] == ('B', 6.0)

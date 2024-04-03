@@ -5,6 +5,7 @@ import pytest
 import vardb_expression_api.main as vdbe_api
 from vardb_expression_api import db
 import jwt
+from sqlalchemy import text
 from vardb_expression_api.routes.expression_data import get_permitted_projects
 
 
@@ -51,12 +52,15 @@ class TestProjectPermissions:
 
             with db.Conn() as conn:
                 permitted_projects = get_permitted_projects(conn=conn, token=content)
-                public_projects = conn.execute(
-                    f"""
+                with conn.begin():
+                    public_projects = conn.execute(
+                        text(
+                            f"""
                     select project_id, keycloak_role from metadata.keycloak_role
                     where keycloak_role like 'unrestricted%%';
                 """
-                ).fetchall()
+                        )
+                    ).fetchall()
                 public_projects = [x[0] for x in public_projects]
                 public_projects.sort()
                 permitted_projects.sort()
@@ -69,7 +73,6 @@ class TestProjectPermissions:
                 "username": "vardb2_testuser_pog_only",
                 "password": "test",
             }
-
             result = client.post('token', json=data)
             assert result.status_code == HTTPStatus.OK
 
@@ -82,14 +85,23 @@ class TestProjectPermissions:
 
             with db.Conn() as conn:
                 permitted_projects = get_permitted_projects(conn=conn, token=content)
-                public_and_pog_projects = conn.execute(
-                    f"""
+                with conn.begin():
+                    public_and_pog_projects = conn.execute(
+                        text(
+                            f"""
                     select project_id, keycloak_role from metadata.keycloak_role
                     where keycloak_role = 'pog_posix' or keycloak_role like 'unrestricted%%';
                 """
-                ).fetchall()
+                        )
+                    ).fetchall()
+
                 public_and_pog_projects = [x[0] for x in public_and_pog_projects]
+                public_and_pog_projects = [
+                    item for item in public_and_pog_projects if item is not None
+                ]
                 public_and_pog_projects.sort()
+
+                permitted_projects = [item for item in permitted_projects if item is not None]
                 permitted_projects.sort()
 
                 assert permitted_projects == public_and_pog_projects

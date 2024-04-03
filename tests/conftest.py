@@ -5,6 +5,7 @@ import pytest
 import vardb_expression_api.main as vdbe_api
 from vardb_expression_api import db
 from sqlalchemy.schema import CreateTable
+from sqlalchemy import text
 from vardb_expression_api.db.stats import (
     full_name,
     ExpressionMatrixCoverageValues,
@@ -117,4 +118,4 @@ def create_schema_for_test_in_db(conn, sft):
         (GeneModel, sft.gene_models),
         (RSEMGenes, sft.stored_expvals),
     ]:
-        conn.execute(create_temp_test_table_stmt(pair[0], pair[1]))
+        conn.execute(text(create_temp_test_table_stmt(pair[0], pair[1])))

@@ -1,6 +1,7 @@
 """
 Provides the expression endpoints.
 """
+
 from http import HTTPStatus
 
 from flask import request
@@ -13,6 +14,7 @@ from vardb_expression_api.db.expression import (
     get_permitted_projects,
     get_usage_notices,
     get_all_projects,
+    get_project_ids_for_alternate_project_references,
 )
 
 EXPRESSION_PIPELINES = [
@@ -54,6 +56,7 @@ class ProjectListSchema(Schema):
     project_name = fields.String()
     project_id = fields.String()
     usage_notices = fields.String()
+    alternate_project_references = fields.String()
 
 
 class ProjectSchema(Schema):
@@ -129,9 +132,10 @@ def get_data_from_one_analysis(analysis_id, expression_value):
 
     permitted_projects = get_permitted_projects(conn, token)
 
-    analysis = conn.execute(
-        text(
-            """
+    with conn.begin():
+        analysis = conn.execute(
+            text(
+                """
     SELECT
         DISTINCT pipeline,
         mba.project_id
@@ -143,10 +147,9 @@ def get_data_from_one_analysis(analysis_id, expression_value):
         AND mba.project_id IN :permitted_projects;
 
     """
-        ),
-        analysis_id=analysis_id,
-        permitted_projects=tuple(permitted_projects),
-    ).fetchall()
+            ),
+            {'analysis_id': analysis_id, 'permitted_projects': tuple(permitted_projects)},
+        ).fetchall()
 
     if len(analysis) != 1:
         abort(
@@ -154,7 +157,7 @@ def get_data_from_one_analysis(analysis_id, expression_value):
             exc='analysis_id not found with a permitted project id, or more than one record found',
         )
 
-    pipeline = analysis[0]['pipeline']
+    pipeline = analysis[0][0]
 
     if pipeline not in PIPELINE_EXPVALS.keys():
         abort(HTTPStatus.NOT_FOUND, exc=f'unknown pipeline. may not be expression: {pipeline}')
@@ -170,9 +173,10 @@ def get_data_from_one_analysis(analysis_id, expression_value):
     tablename = PIPELINE_TABLENAMES[pipeline]
 
     if tablename == 'external_rsem':
-        results = conn.execute(
-            text(
-                f"""
+        with conn.begin():
+            results = conn.execute(
+                text(
+                    f"""
         SELECT DISTINCT
             external_gene_id AS gene_id,
             external_gene_id_version AS gene_version,
@@ -198,13 +202,14 @@ def get_data_from_one_analysis(analysis_id, expression_value):
             and expression_unit ilike '%%{expression_value}%%';
 
         """
-            ),
-            analysis_id=analysis_id,
-        ).fetchall()
+                ),
+                {'analysis_id': analysis_id},
+            ).fetchall()
     else:
-        results = conn.execute(
-            text(
-                f"""
+        with conn.begin():
+            results = conn.execute(
+                text(
+                    f"""
         SELECT DISTINCT
             external_gene_id AS gene_id,
             external_gene_id_version AS gene_version,
@@ -229,9 +234,9 @@ def get_data_from_one_analysis(analysis_id, expression_value):
             mba.id = :analysis_id;
 
         """
-            ),
-            analysis_id=analysis_id,
-        ).fetchall()
+                ),
+                {'analysis_id': analysis_id},
+            ).fetchall()
 
     return db.jsonify_result(results)
 
@@ -242,24 +247,33 @@ def get_project_list():
     """
     Get a list of names and ids of all projects that have expression data."""
     conn = db.get_conn()
-
-    project_list = conn.execute(
-        text(
-            """
-    SELECT
-        DISTINCT project_id,
-        name AS project_name,
+    with conn.begin():
+        project_list = conn.execute(
+            text(
+                """
+    SELECT DISTINCT
+        project_id,
+        project_name,
         usage_notice
-    FROM
-        metadata.basic_analysis
-        JOIN metadata.project ON (project_id = project.id)
-        JOIN metadata.keycloak_role using (project_id)
-    WHERE
-        pipeline IN :pipelines;
+        string_agg(altname, ',') as alternate_project_reference
+    FROM (
+        SELECT DISTINCT project_id,
+            name AS project_name,
+            usage_notice,
+            altname
+        FROM
+            metadata.basic_analysis
+            JOIN metadata.project ON (project_id = project.id)
+            JOIN metadata.keycloak_role using (project_id)
+            LEFT JOIN metadata.alternate_project_name using (project_id)
+        WHERE
+            pipeline IN :pipelines
+        ) t
+    GROUP BY 1, 2, 3;
     """
-        ),
-        pipelines=tuple(EXPRESSION_PIPELINES),
-    ).fetchall()
+            ),
+            {'pipelines': tuple(EXPRESSION_PIPELINES)},
+        ).fetchall()
 
     return db.jsonify_result(project_list)
 
@@ -277,21 +291,28 @@ def get_project_expression_metadata(project_id):
 
     permitted_projects = get_permitted_projects(conn, token)
     all_projects = get_all_projects(conn)
+    alternate_project_references = get_project_ids_for_alternate_project_references(conn, token)
 
+    actual_project_id = project_id
+
+    # check project_id is in the db - either main project id or alternate reference
     if project_id not in all_projects:
-        abort(
-            HTTPStatus.NOT_FOUND,
-            exc='This project does not exist.',
-        )
-    elif project_id not in permitted_projects:
+        if alternate_project_references.get(project_id, None) is not None:
+            actual_project_id = alternate_project_references[project_id]
+        else:
+            abort(
+                HTTPStatus.NOT_FOUND,
+                exc='This project does not exist.',
+            )
+    if actual_project_id not in permitted_projects:
         abort(
             HTTPStatus.FORBIDDEN,
             exc='You do not have permission to access data from this project.',
         )
-
-    project_metadata = conn.execute(
-        text(
-            """
+    with conn.begin():
+        project_metadata = conn.execute(
+            text(
+                """
     SELECT
         DISTINCT
         proj.name AS project_name,
@@ -364,10 +385,9 @@ def get_project_expression_metadata(project_id):
         AND mba.pipeline IN :pipelines
         order by is_tumour_char desc;
             """
-        ),
-        project_id=project_id,
-        pipelines=tuple(EXPRESSION_PIPELINES),
-    ).fetchall()
+            ),
+            {'project_id': actual_project_id, 'pipelines': tuple(EXPRESSION_PIPELINES)},
+        ).fetchall()
 
     if not project_metadata:
         abort(HTTPStatus.NOT_FOUND, exc='no data found for this project id')

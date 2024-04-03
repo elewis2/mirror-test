@@ -384,12 +384,15 @@ def get_matrices():
     Gets the list of matrices currently in the db.
     """
     conn = db.get_conn()
-    matrix_names = conn.execute(
-        f"""
+    with conn.begin():
+        matrix_names = conn.execute(
+            text(
+                f"""
         select * from {full_name(ExpressionMatrices)};
 
         """
-    ).fetchall()
+            )
+        ).fetchall()
     return db.jsonify_result(matrix_names)
 
 
@@ -409,8 +412,7 @@ def get_libraries_for_matrix(matrix_id):
 
     check_matrix_access(conn, token, matrix_id)
 
-    stmt = text(
-        f"""SELECT
+    stmt = f"""SELECT
         DISTINCT eml.library_id,
         ml.library_name,
         eml.analysis_id,
@@ -423,9 +425,9 @@ def get_libraries_for_matrix(matrix_id):
     WHERE
         matrix_id = :m_id;
     """
-    )
-    records = conn.execute(stmt, m_id=matrix_id).fetchall()
-    records = [dict(row) for row in records]
+    with conn.begin():
+        records = conn.execute(text(stmt), {'m_id': matrix_id}).fetchall()
+    records = [row._asdict() for row in records]
     usage_notices = get_usage_notices(conn, matrix_id)
     return db.jsonify({"result": {"usage_notices": usage_notices, "records": records}})
 
@@ -439,11 +441,10 @@ def get_genes_for_matrix(matrix_id):
     conn = db.get_conn()
     matrix_id_found = verify_matrix_id(conn, matrix_id)
     if matrix_id_found:
-        stmt = text(
-            f"select gene_id from {full_name(ExpressionMatrixGenes)} where matrix_id = :m_id;"
-        )
-        records = conn.execute(stmt, m_id=matrix_id).fetchall()
-        records = [dict(row) for row in records]
+        stmt = f"select gene_id from {full_name(ExpressionMatrixGenes)} where matrix_id = :m_id;"
+        with conn.begin():
+            records = conn.execute(text(stmt), {'m_id': matrix_id}).fetchall()
+        records = [row._asdict() for row in records]
         usage_notices = get_usage_notices(conn, matrix_id)
         return db.jsonify({"result": {"usage_notices": usage_notices, "records": records}})
 
@@ -460,13 +461,12 @@ def get_qc_cohorts_for_matrix(matrix_id):
     conn = db.get_conn()
     matrix_id_found = verify_matrix_id(conn, matrix_id)
     if matrix_id_found:
-        stmt = text(
-            f"""select distinct cohort_id
+        stmt = f"""select distinct cohort_id
             from expression_matrices.expression_matrix_qc_values
             where matrix_id = :m_id;"""
-        )
-        records = conn.execute(stmt, m_id=matrix_id).fetchall()
-        records = [dict(row) for row in records]
+        with conn.begin():
+            records = conn.execute(text(stmt), {'m_id': matrix_id}).fetchall()
+        records = [row._asdict() for row in records]
         usage_notices = get_usage_notices(conn, matrix_id)
         return db.jsonify({"result": {"usage_notices": usage_notices, "records": records}})
 
@@ -483,8 +483,7 @@ def get_qc_values_for_matrix(matrix_id, cohort_id):
     conn = db.get_conn()
     matrix_id_found = verify_matrix_id(conn, matrix_id)
     if matrix_id_found:
-        stmt = text(
-            f"""
+        stmt = f"""
             select distinct
             matrix_gene_id,
             cohort_gene_id,
@@ -493,10 +492,12 @@ def get_qc_values_for_matrix(matrix_id, cohort_id):
             from {full_name(ExpressionMatrixQCValues)}
             where matrix_id = :m_id
             and cohort_id = :cohort_id;"""
-        )
 
         usage_notices = get_usage_notices(conn, matrix_id)
-        records = conn.execute(stmt, m_id=matrix_id, cohort_id=cohort_id).fetchall()
+        with conn.begin():
+            records = conn.execute(
+                text(stmt), {'m_id': matrix_id, 'cohort_id': cohort_id}
+            ).fetchall()
         if records:
             orig_df = pd.DataFrame(records, columns=records[0].keys())
             df = orig_df[['matrix_gene_id', 'cohort_gene_id']].copy()
@@ -545,16 +546,15 @@ def get_gene_averages_for_matrix(matrix_id):
     conn = db.get_conn()
     matrix_id_found = verify_matrix_id(conn, matrix_id)
     if matrix_id_found:
-        stmt = text(
-            f"""
+        stmt = f"""
             select gene_id,
             expression_value_avg as avg,
             expression_value_stddev as stddev
             from {full_name(ExpressionMatrixGeneFunctions)}
             where matrix_id = :m_id;"""
-        )
-        records = conn.execute(stmt, m_id=matrix_id).fetchall()
-        records = [dict(row) for row in records]
+        with conn.begin():
+            records = conn.execute(text(stmt), {'m_id': matrix_id}).fetchall()
+        records = [row._asdict() for row in records]
         usage_notices = get_usage_notices(conn, matrix_id)
         return db.jsonify({"result": {"usage_notices": usage_notices, "records": records}})
     else:
@@ -570,19 +570,18 @@ def get_quartiles_for_matrix(matrix_id):
     conn = db.get_conn()
     matrix_id_found = verify_matrix_id(conn, matrix_id)
     if matrix_id_found:
-        stmt = text(
-            f"""
+        stmt = f"""
             select gene_id,
             expression_value_q1 as q1,
             expression_value_q2 as q2,
             expression_value_q3 as q3
             from {full_name(ExpressionMatrixQuartiles)}
             where matrix_id = :m_id;"""
-        )
 
         usage_notices = get_usage_notices(conn, matrix_id)
-        records = conn.execute(stmt, m_id=matrix_id).fetchall()
-        records = [dict(row) for row in records]
+        with conn.begin():
+            records = conn.execute(text(stmt), {'m_id': matrix_id}).fetchall()
+        records = [row._asdict() for row in records]
         return db.jsonify({"result": {"usage_notices": usage_notices, "records": records}})
     else:
         abort(HTTPStatus.NOT_FOUND, 'matrix id not found')
@@ -597,20 +596,18 @@ def get_all_expression_values_for_gene_in_matrix(matrix_id, gene_id):
     conn = db.get_conn()
     matrix_id_found = verify_matrix_id(conn, matrix_id)
     if matrix_id_found:
-        stmt = text(
-            f"select gene_id from {full_name(ExpressionMatrixGenes)} where matrix_id = :m_id;"
-        )
-        genes_for_matrix = conn.execute(stmt, m_id=matrix_id).fetchall()
+        stmt = f"select gene_id from {full_name(ExpressionMatrixGenes)} where matrix_id = :m_id;"
+        with conn.begin():
+            genes_for_matrix = conn.execute(text(stmt), {'m_id': matrix_id}).fetchall()
         if gene_id in [item[0] for item in genes_for_matrix]:
-            stmt = text(
-                f"""
+            stmt = f"""
             select analysis_id, expression_value from {full_name(ExpressionMatrixCoverageValues)}
             where matrix_id = :m_id
             and gene_id = :g_id;
             """
-            )
-            records = conn.execute(stmt, m_id=matrix_id, g_id=gene_id).fetchall()
-            records = [dict(row) for row in records]
+            with conn.begin():
+                records = conn.execute(text(stmt), {'m_id': matrix_id, 'g_id': gene_id}).fetchall()
+            records = [row._asdict() for row in records]
             usage_notices = get_usage_notices(conn, matrix_id)
             return db.jsonify({"result": {"usage_notices": usage_notices, "records": records}})
         else:
@@ -663,18 +660,18 @@ def gene_analysis_stats(matrix_id, analysis_id):
         if not matrix_id_found:
             abort(HTTPStatus.NOT_FOUND, 'matrix id not found')
         check_matrix_access(conn=conn, token=token, matrix_id=matrix_id)
-
-        analysis_id_found = conn.execute(
-            text(
-                """
+        with conn.begin():
+            analysis_id_found = conn.execute(
+                text(
+                    """
             select exists (
                 select analysis_id from data.rsem_genes
                 where analysis_id = :analysis_id
             );
         """
-            ),
-            analysis_id=analysis_id,
-        ).fetchall()[0][0]
+                ),
+                {'analysis_id': analysis_id},
+            ).fetchall()[0][0]
         if not analysis_id_found:
             abort(HTTPStatus.NOT_FOUND, 'rsem analysis not found')
 
@@ -801,8 +798,8 @@ def do_matrix_spearman_correlation(body, matrix_id, analysis_id):
         output = do_spearman_corr_on_input_analysis_id(
             conn=conn, matrix_id=matrix_id, analysis_id=analysis_id, gene_list_name=gene_list_name
         )
-        records = [dict(row) for row in output['output']]
-        gene_list = [dict(row) for row in output['gene_list']]
+        records = [row._asdict() for row in output['output']]
+        gene_list = [row._asdict() for row in output['gene_list']]
         gene_list_name = output['gene_list_name']
         usage_notices = get_usage_notices(conn, matrix_id)
         return db.jsonify(
@@ -834,7 +831,7 @@ def get_all_expression_for_gene_in_multiple_matrices(body, gene_id):
             usage_notices.extend(get_usage_notices(conn, matrix_id))
 
         output = get_expression_for_gene_in_multiple_matrices(conn, gene_id, matrix_list)
-        records = [dict(row) for row in output]
+        records = [row._asdict() for row in output]
 
         return db.jsonify({"result": {"usage_notices": usage_notices, "records": records}})
 
@@ -847,6 +844,6 @@ def get_deseq_data(cohort_a_id, cohort_b_id):
 
     with db.Conn() as conn:
         output = get_deseq_data_for_cohorts(conn, cohort_a_id, cohort_b_id)
-        records = [dict(row) for row in output]
+        records = [row._asdict() for row in output]
 
         return db.jsonify({"result": {"records": records}})
