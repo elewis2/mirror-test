@@ -495,9 +495,7 @@ def get_qc_values_for_matrix(matrix_id, cohort_id):
 
         usage_notices = get_usage_notices(conn, matrix_id)
         with conn.begin():
-            records = conn.execute(
-                text(stmt), {'m_id': matrix_id, 'cohort_id': cohort_id}
-            )
+            records = conn.execute(text(stmt), {'m_id': matrix_id, 'cohort_id': cohort_id})
             orig_df = pd.DataFrame(records.fetchall(), columns=records.keys())
             if orig_df.empty:
                 records = []
@@ -528,7 +526,9 @@ def get_qc_values_for_matrix(matrix_id, cohort_id):
                     else:
                         qc_type_df = qc_type_df.rename(columns={'qc_value': qc_type})
                         qc_type_df = qc_type_df.drop('qc_type', axis=1)
-                        df = df.merge(qc_type_df, how='left', on=['matrix_gene_id', 'cohort_gene_id'])
+                        df = df.merge(
+                            qc_type_df, how='left', on=['matrix_gene_id', 'cohort_gene_id']
+                        )
 
                 records = json.loads(df.to_json(orient='records'))
 
