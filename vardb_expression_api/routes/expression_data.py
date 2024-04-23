@@ -254,7 +254,7 @@ def get_project_list():
     SELECT DISTINCT
         project_id,
         project_name,
-        usage_notice
+        usage_notice,
         string_agg(altname, ',') as alternate_project_reference
     FROM (
         SELECT DISTINCT project_id,
