@@ -22,10 +22,9 @@ def check_for_maintenance_marker(username, password):
     client = paramiko.SSHClient()
     client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
 
-    usernamedatabase = current_app.config.marker['host']
-    marker_host = current_app.config.marker['host']
-    marker_filename = current_app.config.marker['filename']
-    marker_port = current_app.config.marker['port']
+    marker_host = os.environ.get('MARKER_HOST', current_app.config.marker['host'])
+    marker_filename = os.environ.get('MARKER_FILENAME', current_app.config.marker['filename'])
+    marker_port = os.environ.get('MARKER_PORT', current_app.config.marker['port'])
 
     try:
         # force password auth instead of keys with allow_agent=False
