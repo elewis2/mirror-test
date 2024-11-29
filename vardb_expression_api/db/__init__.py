@@ -29,20 +29,20 @@ def check_for_maintenance_marker(username, password):
 
     try:
         # force password auth instead of keys with allow_agent=False
-        client.connect(marker_host, port=marker_port, username=username, password=password, allow_agent=False)
+        client.connect(
+            marker_host, port=marker_port, username=username, password=password, allow_agent=False
+        )
         sftp = client.open_sftp()
         try:
             sftp.open(marker_filename, 'r')
             return True
         except FileNotFoundError:
-            print('file not found')
             return False
         finally:
             sftp.close()
 
     except Exception as e:
-        import pdb; pdb.set_trace()
-        print(f"Error checking file existence: {e}")
+        current_app.logger.info(f"Error checking file existence: {e}")
         return False
     finally:
         client.close()
@@ -69,10 +69,10 @@ def set_conn():
     vdb_username = os.environ.get('VARDB_DB_USER', current_app.config.db['username'])
     vdb_password = os.environ['VARDB_DB_PASS']
 
-    ssh_username = os.environ['SSH_USER']
-    ssh_password = os.environ['SSH_PASS']
+    ssh_username = os.environ.get('SSH_USER', False)
+    ssh_password = os.environ.get('SSH_PASS', False)
 
-    if check_for_maintenance_marker(ssh_username, ssh_password):
+    if ssh_username and ssh_password and check_for_maintenance_marker(ssh_username, ssh_password):
         database = current_app.config.db['alt_database']
     else:
         database = current_app.config.db['database']
