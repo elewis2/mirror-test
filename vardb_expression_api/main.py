@@ -54,6 +54,7 @@ current_config = configparser.ConfigParser()
 current_config.read(current_config_path)
 app.config.keycloak = current_config['keycloak']
 app.config.db = current_config['db']
+app.config.marker = current_config['marker']
 
 with open(app.config.keycloak['keyfile'], 'r') as keycloak_keyfile:
     app.config.keycloak['key'] = keycloak_keyfile.read()
