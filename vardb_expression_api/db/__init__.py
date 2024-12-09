@@ -1,10 +1,50 @@
 """Provides an interface with vardb."""
 import os
+import paramiko
 from typing import Dict, List
 
 from flask import current_app, g, jsonify
 from sqlalchemy import create_engine
 from sqlalchemy.engine.url import URL
+
+
+def check_for_maintenance_marker(username, password):
+    """
+    https://www.bcgsc.ca/jira/browse/SYS-73214
+
+    There is also a marker file created and removed in /tmp
+    on hdp-master02.hadoop each time a systems/gpadmin cron is running
+    to signal a maintenance cron is in progress
+
+    [gpadmin@hdp-master02 vardb_backups]$ ll /tmp/ |grep marker
+    -rw-r--r--  1 gpadmin   gpadmin    11 Nov  3 06:00 gpadmin.marker
+    """
+    client = paramiko.SSHClient()
+    client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
+
+    marker_host = os.environ.get('MARKER_HOST', current_app.config.marker['host'])
+    marker_filename = os.environ.get('MARKER_FILENAME', current_app.config.marker['filename'])
+    marker_port = os.environ.get('MARKER_PORT', current_app.config.marker['port'])
+
+    try:
+        # force password auth instead of keys with allow_agent=False
+        client.connect(
+            marker_host, port=marker_port, username=username, password=password, allow_agent=False
+        )
+        sftp = client.open_sftp()
+        try:
+            sftp.open(marker_filename, 'r')
+            return True
+        except FileNotFoundError:
+            return False
+        finally:
+            sftp.close()
+
+    except Exception as e:
+        current_app.logger.info(f"Error checking file existence: {e}")
+        return False
+    finally:
+        client.close()
 
 
 def jsonify_result(result_list: List) -> Dict:
@@ -25,16 +65,24 @@ def set_conn():
     """
     Creates a connection to the database and adds it to persistent object storage.
     """
-    username = os.environ.get('VARDB_DB_USER', current_app.config.db['username'])
-    password = os.environ['VARDB_DB_PASS']
+    vdb_username = os.environ.get('VARDB_DB_USER', current_app.config.db['username'])
+    vdb_password = os.environ['VARDB_DB_PASS']
+
+    ssh_username = os.environ.get('SSH_USER', False)
+    ssh_password = os.environ.get('SSH_PASS', False)
+
+    if ssh_username and ssh_password and check_for_maintenance_marker(ssh_username, ssh_password):
+        database = current_app.config.db['alt_database']
+    else:
+        database = current_app.config.db['database']
 
     tr_url = URL.create(
         host=current_app.config.db['host'],
         port=current_app.config.db['port'],
-        database=current_app.config.db['database'],
+        database=database,
         drivername=current_app.config.db['drivername'],
-        username=username,
-        password=password,
+        username=vdb_username,
+        password=vdb_password,
     )
 
     application_name = current_app.config.db['application_name']
