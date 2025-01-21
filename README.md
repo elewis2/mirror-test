@@ -137,6 +137,8 @@ If you do, the production api and microservice will switch to the mirror db.
 At this time the mirror db's contents are not identical to the regular db's
 contents.
 
+Once the MARKER_FILENAME is set and the microservice is running, creating and removing this file
+should cause the microservice to switch back and forth between the main and mirror dbs.
 
 ### Deployment (UWSGI)
 
