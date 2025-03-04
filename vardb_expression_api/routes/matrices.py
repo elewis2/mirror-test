@@ -5,9 +5,12 @@ import uuid
 from http import HTTPStatus
 import math
 import json
+import lzma
+import datetime
 import pandas as pd
 import numpy as np
-from flask import request
+from celery import shared_task
+from flask import request, current_app
 from flask_smorest import Blueprint, abort
 from marshmallow import Schema, fields, validate
 from sqlalchemy import text
@@ -134,6 +137,10 @@ class LibrarySchema(Schema):
     analysis_id = fields.String()
     analysis_object_id = fields.String()
     output_data_path = fields.String()
+
+
+class AsyncRequestSchema(Schema):
+    result_id = fields.UUID()
 
 
 class InputRpkmSchema(Schema):
@@ -782,36 +789,75 @@ def find_gene_id(matrix_id, gene_id):
         return db.jsonify_result(matching_genes)
 
 
-@blueprint.route('/<string:matrix_id>/spearman-correlation/<string:analysis_id>', methods=['GET'])
-@blueprint.arguments(InputGeneListSchema)
-@blueprint.response(200, result_schema(SpearmanListSchema, many=False))
 def do_matrix_spearman_correlation(body, matrix_id, analysis_id):
-    """ """
-    token = validate_token(request)
-
     gene_list_name = None
-    if 'gene_list_name' in body:
-        gene_list_name = body['gene_list_name']
+    if "gene_list_name" in body:
+        gene_list_name = body["gene_list_name"]
 
     with db.Conn() as conn:
         verify_matrix_id(conn, matrix_id)
         output = do_spearman_corr_on_input_analysis_id(
-            conn=conn, matrix_id=matrix_id, analysis_id=analysis_id, gene_list_name=gene_list_name
+            conn=conn,
+            matrix_id=matrix_id,
+            analysis_id=analysis_id,
+            gene_list_name=gene_list_name,
         )
-        records = [row._asdict() for row in output['output']]
-        gene_list = [row._asdict() for row in output['gene_list']]
-        gene_list_name = output['gene_list_name']
+        records = [row._asdict() for row in output["output"]]
+        gene_list = [row._asdict() for row in output["gene_list"]]
+        gene_list_name = output["gene_list_name"]
         usage_notices = get_usage_notices(conn, matrix_id)
-        return db.jsonify(
-            {
+        response = {
                 "result": {
                     "usage_notices": usage_notices,
                     "records": records,
                     "gene_list": gene_list,
                     "gene_list_name": gene_list_name,
+                    "timenow": datetime.datetime.now().timestamp(),
                 }
             }
-        )
+        return response
+
+
+@shared_task(ignore_result=False)
+def do_async_matrix_spearman_correlation(body, matrix_id, analysis_id, username):
+    response = do_matrix_spearman_correlation(body, matrix_id, analysis_id)
+    response = json.dumps(response)
+    response = response.encode('utf-8')
+    return lzma.compress(response)
+
+
+@blueprint.route(
+    "/<string:matrix_id>/spearman-correlation/<string:analysis_id>", methods=["GET"]
+)
+@blueprint.arguments(InputGeneListSchema)
+@blueprint.response(200, result_schema(SpearmanListSchema, many=False))
+def start_matrix_spearman_correlation(body, matrix_id, analysis_id):
+    """ """
+    token = validate_token(request)
+    result = do_matrix_spearman_correlation(body, matrix_id, analysis_id)
+    return db.jsonify(result)
+
+
+@blueprint.route(
+    "/<string:matrix_id>/spearman-correlation/<string:analysis_id>/async", methods=["GET"]
+)
+@blueprint.arguments(InputGeneListSchema)
+@blueprint.response(200, result_schema(AsyncRequestSchema, many=False))
+def start_async_matrix_spearman_correlation(body, matrix_id, analysis_id):
+    """ """
+    token = validate_token(request)
+
+    # check for ?production=true in the endpt;
+    # then, check if user is eligible
+    queue = 'nonproduction'
+    production = request.args.get('production', False)
+    if production and token['preferred_username'] in current_app.config.production_users:
+        queue = 'production'
+
+    # TODO: VDB-2147: add check in db users table
+
+    result = do_async_matrix_spearman_correlation.apply_async([body, matrix_id, analysis_id, token['preferred_username']], queue=queue)
+    return {"result_id": result.id}
 
 
 @blueprint.route('/<string:gene_id>/expression-values', methods=['GET'])

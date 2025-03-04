@@ -7,6 +7,7 @@
   - [Installing locally](#installing-locally)
   - [Exporting the FLASK_ENV variable](#exporting-the-flask_env-variable)
   - [Running the app with flask](#running-the-app-with-flask)
+  - [Setting up the celery worker](#setting-up-the-celery-worker)
   - [Running tests](#running-tests)
   - [Deployment (UWSGI)](#deployment-uwsgi)
 
@@ -97,13 +98,68 @@ for tests. The export statement is included where necessary in all instructions 
 
 ### Running the app with flask
 
-Install the app as above. Then,
+Install the app as above.
+
+If you want to allow certain users to access the production queue, which has a higher priority than the nonproduction queue, set this value:
+
+```bash
+export VDBMICRO_PRODUCTION_USERS=username1,username2,username3
+```
+
+Note that this setting is for use with Celery and won't do anything without it.
+
+
+Then,
 
 ```bash
 FLASK_ENV='development' FLASK_APP=vardb_expression_api/main.py flask run -h 0.0.0.0
 ```
 
-Then in a browser go to [http://127.0.0.1:5000/matrices](http://127.0.0.1:5000/matrices)
+To confirm it's running,
+use a browser to go to [http://127.0.0.1:5000/matrices](http://127.0.0.1:5000/matrices)
+
+
+### Setting up the celery worker
+
+The celery worker is used to handle 'async' endpoints.
+
+Export the CELERY_ENV variable to specify which .ini file should be used.
+The default is 'production' so if you are not on the production server you
+will need to run
+
+```bash
+export CELERY_ENV=development
+```
+
+(Developer's note: the celery worker does not have access to the FLASK_ENV variable. So, within
+the celery worker, the main app's config is production regardless of what the live main app is
+actually doing.)
+
+Then,
+
+```bash
+celery -A vardb_expression_api worker \
+    --loglevel INFO \
+    --concurrency 1 \
+    --prefetch-multiplier 1 \
+    --max-tasks-per-child 1 \
+    --queues production,nonproduction
+```
+
+About these settings:
+concurrency: the worker can only do one task at a time; prevents too many simultaneous db tasks
+prefetch-multiplier: the worker can only grab one additional task from the redis db at a time
+max-tasks-per-child: the worker restarts after each task. This is done to minimize the number of
+non-deleted temp tables left in the db.
+queues: it is important to put 'production' ahead of 'nonproduction' as this instructs the worker
+to prefer tasks from the production queue if there are any.
+Note that if the user is not in the VDBMICRO_PRODUCTION_USERS list described above their tasks
+won't be added to the production queue.
+
+If you need two celery workers you may need two terminals. If you just want it to do more at once,
+increase the value for concurrency. Note that the value for concurrency is the number of db tasks
+the worker can run at once. You should limit this to 4 simultaneous operations on the db otherwise
+these start to slow down.
 
 ### Running tests
 
@@ -123,9 +179,17 @@ Install the app as shown above.
 
 To start a new uwsgi process:
 
+If you want to allow certain users to access the production queue, which has a higher priority than the nonproduction queue, set this value:
+
+```bash
+export VDBMICRO_PRODUCTION_USERS=username1,username2,username3
+```
+
 ```bash
 FLASK_ENV='development' uwsgi --ini config/development.ini --daemonize uwsgi.log --callable app
 ```
+
+See above for instructions on setting up the celery worker needed for async endpoints.
 
 If you need to kill the previous uwsgi process AND YOU ARE NOT ON VARDBMICRO, do the following:
 

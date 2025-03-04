@@ -4,8 +4,12 @@ import os
 
 import pkg_resources
 from argparse_env import Action
-from flask import Flask
+from flask import Flask, g, current_app
 from flask_smorest import Api
+from celery import Celery, Task, shared_task
+from celery.result import AsyncResult
+import lzma
+import json
 from vardb_schema.tools.parsers import get_parser
 
 import config
@@ -24,11 +28,29 @@ class OpenApiConfig:
     OPENAPI_REDOC_URL = 'https://cdn.jsdelivr.net/npm/redoc@next/bundles/redoc.standalone.js'
 
 
-app = Flask(__name__)
-app.config.from_object(OpenApiConfig)
+application = Flask(__name__)
+application.config.from_object(OpenApiConfig)
+
+@application.get("/result/<id>")
+def task_result(id: str) -> dict[str, object]:
+    result = AsyncResult(id)
+    ready = result.ready()
+    successful = result.successful()
+    returned_result = result.result if ready else None
+    if returned_result:
+        returned_result = lzma.decompress(returned_result)
+        returned_result = returned_result.decode('utf-8')
+        returned_result = json.loads(returned_result)
+    if ready:
+        result.forget()
+    return {
+        "ready": ready,
+        "successful": successful,
+        "value": returned_result
+    }
 
 api = Api(
-    app,
+    application,
     spec_kwargs={
         'info': {
             'description': '''
@@ -45,20 +67,22 @@ api.register_blueprint(expression_data.blueprint)
 api.register_blueprint(errors.blueprint)
 
 global_config_path = config.__path__._path[0]
-if app.env == 'production':
+if application.env == 'production':
     current_config_path = os.path.join(global_config_path, 'production.ini')
 else:
     current_config_path = os.path.join(global_config_path, 'development.ini')
 
 current_config = configparser.ConfigParser()
 current_config.read(current_config_path)
-app.config.keycloak = current_config['keycloak']
-app.config.db = current_config['db']
-app.config.marker = current_config['marker']
+application.config.keycloak = current_config['keycloak']
+application.config.db = current_config['db']
+application.config.marker = current_config['marker']
+application.config.celery = current_config["celery"]
 
-with open(app.config.keycloak['keyfile'], 'r') as keycloak_keyfile:
-    app.config.keycloak['key'] = keycloak_keyfile.read()
+with open(application.config.keycloak['keyfile'], 'r') as keycloak_keyfile:
+    application.config.keycloak['key'] = keycloak_keyfile.read()
 
+application.config.production_users = os.environ.get("VDBMICRO_PRODUCTION_USERS", '').split(',')
 
 if __name__ == '__main__':
     flask_arg_parser = get_parser('parser for flask args')
@@ -71,6 +95,6 @@ if __name__ == '__main__':
     )
     flask_args, unknown = flask_arg_parser.parse_known_args()
 
-    app.config.from_mapping(SECRET_KEY='dev', FLASK_ENV=flask_args.flask_env, FLASK_APP=APP_NAME)
+    application.config.from_mapping(SECRET_KEY='dev', FLASK_ENV=flask_args.flask_env, FLASK_APP=APP_NAME)
 
-    app.run(host=flask_args.hostname, port=flask_args.flask_port)
+    application.run(host=flask_args.hostname, port=flask_args.flask_port)
