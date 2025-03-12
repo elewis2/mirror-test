@@ -361,7 +361,7 @@ def get_project_expression_metadata(project_id):
         	when tumour_char_bam_data_path is not null then true
             else false
         end as is_tumour_char,
-        baps.bioapps_production_status
+        apss.bioapps_production_status
     FROM
         metadata.basic_analysis mba
         JOIN metadata.library ml ON (mba.library_id = ml.id)
@@ -370,7 +370,7 @@ def get_project_expression_metadata(project_id):
         JOIN metadata.project proj ON (mba.project_id = proj.id)
         JOIN metadata.keycloak_role mkr ON (mba.project_id = mkr.project_id)
         LEFT JOIN clinical.comparator cc ON (ml.biopsy_id = cc.biopsy_id)
-        JOIN metadata.basic_analysis_production_status baps ON (mba.id = baps.analysis_id)
+        JOIN metadata.analysis_production_status_sync apss ON (mba.id = apss.analysis_id)
         LEFT JOIN (
             select mba.analysis_object_id,
             sld.analysis_path as tumour_char_bam_data_path,
