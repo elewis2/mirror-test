@@ -2,7 +2,7 @@
 import configparser
 import os
 
-import pkg_resources
+from importlib import metadata
 from argparse_env import Action
 from flask import Flask, g, current_app
 from flask_smorest import Api
@@ -20,7 +20,7 @@ APP_NAME = 'vardb_expression_api'
 
 class OpenApiConfig:
     API_TITLE = APP_NAME
-    API_VERSION = pkg_resources.get_distribution(APP_NAME).version
+    API_VERSION = metadata.distribution(APP_NAME).version
     OPENAPI_VERSION = '3.0'
     OPENAPI_URL_PREFIX = '/docs'
     OPENAPI_JSON_PATH = '/spec.json'
