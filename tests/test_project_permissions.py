@@ -18,17 +18,17 @@ def keycloak_dev_app():
     Provides a client with a connection to keycloak_dev. To be used for testing permissions
     when test users are defined on the keycloak_dev side.
     """
-    vdbe_api.app.config['TESTING'] = True
-    vdbe_api.app.config['ENV'] = 'development'
+    vdbe_api.application.config['TESTING'] = True
+    vdbe_api.application.config['ENV'] = 'development'
     global_config_path = vdbe_api.global_config_path
     current_config_path = os.path.join(global_config_path, 'development.ini')
     current_config = configparser.ConfigParser()
     current_config.read(current_config_path)
-    vdbe_api.app.config.keycloak = current_config['keycloak']
-    vdbe_api.app.config.db = current_config['db']
-    with open(vdbe_api.app.config.keycloak['keyfile'], 'r') as keycloak_keyfile:
-        vdbe_api.app.config.keycloak['key'] = keycloak_keyfile.read()
-    yield vdbe_api.app
+    vdbe_api.application.config.keycloak = current_config['keycloak']
+    vdbe_api.application.config.db = current_config['db']
+    with open(vdbe_api.application.config.keycloak['keyfile'], 'r') as keycloak_keyfile:
+        vdbe_api.application.config.keycloak['key'] = keycloak_keyfile.read()
+    yield vdbe_api.application
 
 
 class TestProjectPermissions:
