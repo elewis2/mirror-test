@@ -77,11 +77,12 @@ current_config = configparser.ConfigParser()
 current_config.read(current_config_path)
 application.config.from_mapping(
     CELERY=dict(
-        broker_url="redis://vardbmicrodev",
-        result_backend="redis://vardbmicrodev",
+        broker_url="redis://127.0.0.1:6379/0",
+        result_backend="redis://127.0.0.1:6379/0",
         task_ignore_result=False,
     ),
 )
+print(application.config)
 application.config.keycloak = current_config['keycloak']
 application.config.db = current_config['db']
 application.config.marker = current_config['marker']
