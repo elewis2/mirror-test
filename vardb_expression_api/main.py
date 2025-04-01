@@ -77,8 +77,8 @@ current_config = configparser.ConfigParser()
 current_config.read(current_config_path)
 application.config.from_mapping(
     CELERY=dict(
-        broker_url="redis://127.0.0.1:6379/0",
-        result_backend="redis://127.0.0.1:6379/0",
+        broker_url=os.env['CELERY_BROKER_URL'],
+        result_backend=os.env['CELERY_RESULT_BACKEND'],
         task_ignore_result=False,
     ),
 )

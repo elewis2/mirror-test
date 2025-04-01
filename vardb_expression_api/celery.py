@@ -26,6 +26,7 @@ def celery_init_app(app: Flask) -> Celery:
 
     celery_app = Celery(app.name, task_cls=FlaskTask)
     celery_app.config_from_object(current_config["celery"])
+    print(celery_app.config)
 
     production_exchange = Exchange('production', type='direct')
     nonproduction_exchange = Exchange('nonproduction', type='direct')
