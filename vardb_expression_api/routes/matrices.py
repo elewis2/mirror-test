@@ -807,14 +807,14 @@ def do_matrix_spearman_correlation(body, matrix_id, analysis_id):
         gene_list_name = output["gene_list_name"]
         usage_notices = get_usage_notices(conn, matrix_id)
         response = {
-                "result": {
-                    "usage_notices": usage_notices,
-                    "records": records,
-                    "gene_list": gene_list,
-                    "gene_list_name": gene_list_name,
-                    "timenow": datetime.datetime.now().timestamp(),
-                }
+            "result": {
+                "usage_notices": usage_notices,
+                "records": records,
+                "gene_list": gene_list,
+                "gene_list_name": gene_list_name,
+                "timenow": datetime.datetime.now().timestamp(),
             }
+        }
         return response
 
 
@@ -826,9 +826,7 @@ def do_async_matrix_spearman_correlation(body, matrix_id, analysis_id, username)
     return lzma.compress(response)
 
 
-@blueprint.route(
-    "/<string:matrix_id>/spearman-correlation/<string:analysis_id>", methods=["GET"]
-)
+@blueprint.route("/<string:matrix_id>/spearman-correlation/<string:analysis_id>", methods=["GET"])
 @blueprint.arguments(InputGeneListSchema)
 @blueprint.response(200, result_schema(SpearmanListSchema, many=False))
 def start_matrix_spearman_correlation(body, matrix_id, analysis_id):
@@ -855,7 +853,9 @@ def start_async_matrix_spearman_correlation(body, matrix_id, analysis_id):
 
     # TODO: VDB-2147: add check in db users table
 
-    result = do_async_matrix_spearman_correlation.apply_async([body, matrix_id, analysis_id, token['preferred_username']], queue=queue)
+    result = do_async_matrix_spearman_correlation.apply_async(
+        [body, matrix_id, analysis_id, token['preferred_username']], queue=queue
+    )
     return {"result_id": result.id}
 
 

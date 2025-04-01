@@ -31,6 +31,7 @@ class OpenApiConfig:
 application = Flask(__name__)
 application.config.from_object(OpenApiConfig)
 
+
 @application.get("/result/<id>")
 def task_result(id: str) -> dict[str, object]:
     result = AsyncResult(id)
@@ -43,11 +44,8 @@ def task_result(id: str) -> dict[str, object]:
         returned_result = json.loads(returned_result)
     if ready:
         result.forget()
-    return {
-        "ready": ready,
-        "successful": successful,
-        "value": returned_result
-    }
+    return {"ready": ready, "successful": successful, "value": returned_result}
+
 
 api = Api(
     application,
@@ -78,7 +76,7 @@ else:
 current_config = configparser.ConfigParser()
 current_config.read(current_config_path)
 application.config.from_mapping(
-        CELERY=dict(
+    CELERY=dict(
         broker_url="redis://vardbmicrodev",
         result_backend="redis://vardbmicrodev",
         task_ignore_result=False,
@@ -87,7 +85,7 @@ application.config.from_mapping(
 application.config.keycloak = current_config['keycloak']
 application.config.db = current_config['db']
 application.config.marker = current_config['marker']
-#application.config.celery = current_config["celery"]
+# application.config.celery = current_config["celery"]
 
 with open(application.config.keycloak['keyfile'], 'r') as keycloak_keyfile:
     application.config.keycloak['key'] = keycloak_keyfile.read()
@@ -105,6 +103,8 @@ if __name__ == '__main__':
     )
     flask_args, unknown = flask_arg_parser.parse_known_args()
 
-    application.config.from_mapping(SECRET_KEY='dev', FLASK_ENV=flask_args.flask_env, FLASK_APP=APP_NAME)
+    application.config.from_mapping(
+        SECRET_KEY='dev', FLASK_ENV=flask_args.flask_env, FLASK_APP=APP_NAME
+    )
 
     application.run(host=flask_args.hostname, port=flask_args.flask_port)

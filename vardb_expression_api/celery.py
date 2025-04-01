@@ -23,6 +23,7 @@ def celery_init_app(app: Flask) -> Celery:
         def __call__(self, *args: object, **kwargs: object) -> object:
             with app.app_context():
                 return self.run(*args, **kwargs)
+
     celery_app = Celery(app.name, task_cls=FlaskTask)
     celery_app.config_from_object(current_config["celery"])
 
@@ -35,8 +36,8 @@ def celery_init_app(app: Flask) -> Celery:
     )
 
     celery_app.conf.task_queues = (
-        Queue('production', priority=0), # highest
-        Queue('nonproduction', priority=9), # lowest
+        Queue('production', priority=0),  # highest
+        Queue('nonproduction', priority=9),  # lowest
     )
 
     celery_app.conf.task_default_queue = 'nonproduction'
@@ -44,5 +45,6 @@ def celery_init_app(app: Flask) -> Celery:
     celery_app.set_default()
     application.extensions["celery"] = celery_app  # this should not be doing anything
     return celery_app
+
 
 celery_app = celery_init_app(application)
