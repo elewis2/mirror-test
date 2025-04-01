@@ -192,7 +192,7 @@ export CELERY_ACKS_LATE=1
 ```
 
 ```bash
-FLASK_ENV='development' uwsgi --ini config/development.ini --daemonize uwsgi.log --callable app
+FLASK_ENV='development' pyuwsgi --ini config/development.ini --daemonize uwsgi.log
 ```
 
 See above for instructions on setting up the celery worker needed for async endpoints.
@@ -200,7 +200,7 @@ See above for instructions on setting up the celery worker needed for async endp
 If you need to kill the previous uwsgi process AND YOU ARE NOT ON VARDBMICRO, do the following:
 
 ```bash
-uwsgi --stop uwsgi.pid
+pyuwsgi --stop uwsgi.pid
 ```
 
 or

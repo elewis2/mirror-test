@@ -92,7 +92,10 @@ with open(application.config.keycloak['keyfile'], 'r') as keycloak_keyfile:
 
 application.config.production_users = os.environ.get("VDBMICRO_PRODUCTION_USERS", '').split(',')
 
+print('__name__: ', __name__)
+
 if __name__ == '__main__':
+    print('we are never seeing this line')
     flask_arg_parser = get_parser('parser for flask args')
     flask_arg_parser.add_argument('--flask-port', help='The port for flask', default='5001')
     flask_arg_parser.add_argument(
@@ -108,3 +111,5 @@ if __name__ == '__main__':
     )
 
     application.run(host=flask_args.hostname, port=flask_args.flask_port)
+else:
+    app = application
