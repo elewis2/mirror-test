@@ -67,17 +67,27 @@ api.register_blueprint(expression_data.blueprint)
 api.register_blueprint(errors.blueprint)
 
 global_config_path = config.__path__._path[0]
+print(f'main.py application.env: {application.env}')
 if application.env == 'production':
     current_config_path = os.path.join(global_config_path, 'production.ini')
-else:
+elif application.env == 'development':
     current_config_path = os.path.join(global_config_path, 'development.ini')
+else:
+    current_config_path = os.path.join(global_config_path, 'test.ini')
 
 current_config = configparser.ConfigParser()
 current_config.read(current_config_path)
+application.config.from_mapping(
+        CELERY=dict(
+        broker_url="redis://vardbmicrodev",
+        result_backend="redis://vardbmicrodev",
+        task_ignore_result=False,
+    ),
+)
 application.config.keycloak = current_config['keycloak']
 application.config.db = current_config['db']
 application.config.marker = current_config['marker']
-application.config.celery = current_config["celery"]
+#application.config.celery = current_config["celery"]
 
 with open(application.config.keycloak['keyfile'], 'r') as keycloak_keyfile:
     application.config.keycloak['key'] = keycloak_keyfile.read()

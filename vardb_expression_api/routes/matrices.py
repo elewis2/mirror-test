@@ -842,7 +842,6 @@ def start_matrix_spearman_correlation(body, matrix_id, analysis_id):
     "/<string:matrix_id>/spearman-correlation/<string:analysis_id>/async", methods=["GET"]
 )
 @blueprint.arguments(InputGeneListSchema)
-@blueprint.response(200, result_schema(AsyncRequestSchema, many=False))
 def start_async_matrix_spearman_correlation(body, matrix_id, analysis_id):
     """ """
     token = validate_token(request)

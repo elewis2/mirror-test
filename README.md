@@ -104,9 +104,12 @@ If you want to allow certain users to access the production queue, which has a h
 
 ```bash
 export VDBMICRO_PRODUCTION_USERS=username1,username2,username3
+export CELERY_RESULT_BACKEND=redis://vardbmicrodev
+export CELERY_BROKER_URL=redis://vardbmicrodev
+export CELERY_ACKS_LATE=1
 ```
 
-Note that this setting is for use with Celery and won't do anything without it.
+Note that these settings are for use with Celery and won't do anything without it.
 
 
 Then,
@@ -183,6 +186,9 @@ If you want to allow certain users to access the production queue, which has a h
 
 ```bash
 export VDBMICRO_PRODUCTION_USERS=username1,username2,username3
+export CELERY_RESULT_BACKEND=redis://vardbmicrodev
+export CELERY_BROKER_URL=redis://vardbmicrodev
+export CELERY_ACKS_LATE=1
 ```
 
 ```bash
