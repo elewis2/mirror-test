@@ -806,6 +806,9 @@ def do_matrix_spearman_correlation(body, matrix_id, analysis_id):
         gene_list = [row._asdict() for row in output["gene_list"]]
         gene_list_name = output["gene_list_name"]
         usage_notices = get_usage_notices(conn, matrix_id)
+
+        # timenow is included for test purposes - lets us check whether
+        # requests are being prioritized correctly
         response = {
             "result": {
                 "usage_notices": usage_notices,
@@ -815,6 +818,7 @@ def do_matrix_spearman_correlation(body, matrix_id, analysis_id):
                 "timenow": datetime.datetime.now().timestamp(),
             }
         }
+
         return response
 
 
