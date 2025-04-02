@@ -104,13 +104,15 @@ If you want to allow certain users to access the production queue, which has a h
 
 ```bash
 export VDBMICRO_PRODUCTION_USERS=username1,username2,username3
-export CELERY_RESULT_BACKEND=redis://vardbmicrodev
-export CELERY_BROKER_URL=redis://vardbmicrodev
+export CELERY_RESULT_BACKEND=redis://localhost:6379/0
+export CELERY_BROKER_URL=redis://localhost:6379/0
 export CELERY_ACKS_LATE=1
 ```
 
 Note that these settings are for use with Celery and won't do anything without it.
 
+(Note also that these settings work when redis is running on the server the app is running on.
+If it's not, you'll need to adjust the result backend and broker url.)
 
 Then,
 
@@ -186,9 +188,18 @@ If you want to allow certain users to access the production queue, which has a h
 
 ```bash
 export VDBMICRO_PRODUCTION_USERS=username1,username2,username3
-export CELERY_RESULT_BACKEND=redis://vardbmicrodev
-export CELERY_BROKER_URL=redis://vardbmicrodev
+export CELERY_RESULT_BACKEND=redis://localhost:6379/0
+export CELERY_BROKER_URL=redis://localhost:6379/0
 export CELERY_ACKS_LATE=1
+
+celery -A vardb_expression_api worker \
+    --loglevel INFO \
+    --concurrency 1 \
+    --prefetch-multiplier 1 \
+    --max-tasks-per-child 1 \
+    --queues production,nonproduction \
+    --detach
+
 ```
 
 ```bash
