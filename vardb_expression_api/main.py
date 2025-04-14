@@ -13,7 +13,7 @@ import json
 from vardb_schema.tools.parsers import get_parser
 
 import config
-from vardb_expression_api.routes import matrices, expression_data, token, errors
+from vardb_expression_api.routes import matrices, matrix_corrs, matrix_gene_stats, expression_data, token, errors
 
 APP_NAME = 'vardb_expression_api'
 
@@ -78,7 +78,7 @@ current_config.read(current_config_path)
 
 application.config.from_mapping(
     CELERY=dict(
-        broker_url=os.environ.get('CELERY_BROKER_URL', current_config['celery']['broker_url'],
+        broker_url=os.environ.get('CELERY_BROKER_URL', current_config['celery']['broker_url']),
         result_backend=os.environ.get('CELERY_RESULT_BACKEND', current_config['celery']['result_backend']),
         worker_prefetch_multiplier=os.environ.get('CELERY_WORKER_PREFETCH_MULTIPLIER', current_config['celery']['worker_prefetch_multiplier']),
         result_expires=os.environ.get('CELERY_RESULT_EXPIRES', current_config['celery']['result_expires']),
@@ -90,7 +90,6 @@ print(application.config)
 application.config.keycloak = current_config['keycloak']
 application.config.db = current_config['db']
 application.config.marker = current_config['marker']
-# application.config.celery = current_config["celery"]
 
 with open(application.config.keycloak['keyfile'], 'r') as keycloak_keyfile:
     application.config.keycloak['key'] = keycloak_keyfile.read()
