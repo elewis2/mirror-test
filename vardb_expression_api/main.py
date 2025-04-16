@@ -13,7 +13,14 @@ import json
 from vardb_schema.tools.parsers import get_parser
 
 import config
-from vardb_expression_api.routes import matrices, matrix_corrs, matrix_gene_stats, expression_data, token, errors
+from vardb_expression_api.routes import (
+    matrices,
+    matrix_corrs,
+    matrix_gene_stats,
+    expression_data,
+    token,
+    errors,
+)
 
 APP_NAME = 'vardb_expression_api'
 
@@ -81,10 +88,19 @@ current_config.read(current_config_path)
 application.config.from_mapping(
     CELERY=dict(
         broker_url=os.environ.get('CELERY_BROKER_URL', current_config['celery']['broker_url']),
-        result_backend=os.environ.get('CELERY_RESULT_BACKEND', current_config['celery']['result_backend']),
-        worker_prefetch_multiplier=os.environ.get('CELERY_WORKER_PREFETCH_MULTIPLIER', current_config['celery']['worker_prefetch_multiplier']),
-        result_expires=os.environ.get('CELERY_RESULT_EXPIRES', current_config['celery']['result_expires']),
-        task_acks_late=os.environ.get('CELERY_TASK_ACKS_LATE', current_config['celery']['task_acks_late']),
+        result_backend=os.environ.get(
+            'CELERY_RESULT_BACKEND', current_config['celery']['result_backend']
+        ),
+        worker_prefetch_multiplier=os.environ.get(
+            'CELERY_WORKER_PREFETCH_MULTIPLIER',
+            current_config['celery']['worker_prefetch_multiplier'],
+        ),
+        result_expires=os.environ.get(
+            'CELERY_RESULT_EXPIRES', current_config['celery']['result_expires']
+        ),
+        task_acks_late=os.environ.get(
+            'CELERY_TASK_ACKS_LATE', current_config['celery']['task_acks_late']
+        ),
         task_ignore_result=False,
     ),
 )

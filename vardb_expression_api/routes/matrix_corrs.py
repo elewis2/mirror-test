@@ -129,6 +129,7 @@ def do_matrix_spearman_correlation(body, matrix_id, analysis_id):
 
         return response
 
+
 # specify the name here or else flask assumes this is in the matrices.py file
 @shared_task(ignore_result=False, name='do_async_matrix_spearman_correlation')
 def do_async_matrix_spearman_correlation(body, matrix_id, analysis_id, username):
