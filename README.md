@@ -100,10 +100,14 @@ for tests. The export statement is included where necessary in all instructions 
 
 Install the app as above.
 
-If you want to allow certain users to access the production queue, which has a higher priority than the nonproduction queue, set this value:
+If you want to allow certain users to access the production queue, which has a higher priority than the nonproduction queue, set this value in the venv where the flask app is running:
 
 ```bash
 export VDBMICRO_PRODUCTION_USERS=username1,username2,username3
+```
+
+You'll also need to export these celery settings:
+```bash
 export CELERY_RESULT_BACKEND=redis://localhost:6379/0
 export CELERY_BROKER_URL=redis://localhost:6379/0
 export CELERY_ACKS_LATE=1
@@ -134,6 +138,9 @@ will need to run
 
 ```bash
 export CELERY_ENV=development
+export CELERY_RESULT_BACKEND=redis://localhost:6379/0
+export CELERY_BROKER_URL=redis://localhost:6379/0
+export CELERY_ACKS_LATE=1
 ```
 
 (Developer's note: the celery worker does not have access to the FLASK_ENV variable. So, within
@@ -149,6 +156,7 @@ celery -A vardb_expression_api worker \
     --prefetch-multiplier 1 \
     --max-tasks-per-child 1 \
     --queues production,nonproduction
+    --detach
 ```
 
 About these settings:
@@ -158,6 +166,8 @@ max-tasks-per-child: the worker restarts after each task. This is done to minimi
 non-deleted temp tables left in the db.
 queues: it is important to put 'production' ahead of 'nonproduction' as this instructs the worker
 to prefer tasks from the production queue if there are any.
+detach: the worker runs in the background. This is needed in the bamboo deployment plan but you
+can omit it if you are running locally and want to see what the worker is doing.
 Note that if the user is not in the VDBMICRO_PRODUCTION_USERS list described above their tasks
 won't be added to the production queue.
 
@@ -184,13 +194,19 @@ Install the app as shown above.
 
 To start a new uwsgi process:
 
-If you want to allow certain users to access the production queue, which has a higher priority than the nonproduction queue, set this value:
+Export celery-related env vars:
+
+(If you want to allow certain users to access the production queue,
+which has a higher priority than the nonproduction queue, add them to the production
+users list:)
 
 ```bash
 export VDBMICRO_PRODUCTION_USERS=username1,username2,username3
 export CELERY_RESULT_BACKEND=redis://localhost:6379/0
 export CELERY_BROKER_URL=redis://localhost:6379/0
 export CELERY_ACKS_LATE=1
+
+FLASK_ENV='development' pyuwsgi --ini config/development.ini --daemonize uwsgi.log --callable app
 
 celery -A vardb_expression_api worker \
     --loglevel INFO \
@@ -199,11 +215,6 @@ celery -A vardb_expression_api worker \
     --max-tasks-per-child 1 \
     --queues production,nonproduction \
     --detach
-
-```
-
-```bash
-FLASK_ENV='development' pyuwsgi --ini config/development.ini --daemonize uwsgi.log
 ```
 
 See above for instructions on setting up the celery worker needed for async endpoints.
@@ -214,10 +225,12 @@ If you need to kill the previous uwsgi process AND YOU ARE NOT ON VARDBMICRO, do
 pyuwsgi --stop uwsgi.pid
 ```
 
-or
+, or do:
 
 ```bash
 ps aux | grep uwsgi
 ```
 
-and then kill the earliest uwsgi process that isn't 'grep uwsgi'.  DO NOT RUN THESE COMMANDS ON VARDBMICRO as you will kill the production deployment.
+and then kill the earliest uwsgi process that isn't 'grep uwsgi'.
+
+DO NOT RUN THESE COMMANDS ON VARDBMICRO as you will kill the production deployment.

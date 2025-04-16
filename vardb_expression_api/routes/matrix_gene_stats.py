@@ -355,7 +355,7 @@ def do_gene_stats_multiple(body, matrix_id, token):
         return {"result": {"usage_notices": usage_notices, "records": records}}
 
 
-@shared_task(ignore_result=False)
+@shared_task(ignore_result=False, name='do_async_gene_stats_multiple')
 def do_async_gene_stats_multiple(body, matrix_id, username, token):
     """This is the func picked up by the celery worker for the sync version
     of the endpoint. Gets the result and compresses it for storage in the result backend."""
@@ -420,7 +420,7 @@ def do_stats_on_analysis_id(body, matrix_id, analysis_id, token):
         return {"result": {"usage_notices": usage_notices, "records": records}}
 
 
-@shared_task(ignore_result=False)
+@shared_task(ignore_result=False, name='do_async_stats_on_analysis_id')
 def do_async_stats_on_analysis_id(body, matrix_id, analysis_id, username, token):
     """This is the func picked up by the celery worker for the sync version
     of the endpoint. Gets the result and compresses it for storage in the result backend."""
@@ -503,7 +503,7 @@ def do_gene_stats_single(body, matrix_id, gene_id, token):
         return {"result": {"usage_notices": usage_notices, "records": records}}
 
 
-@shared_task(ignore_result=False)
+@shared_task(ignore_result=False, name='do_async_gene_stats_single')
 def do_async_gene_stats_single(body, matrix_id, gene_id, username, token):
     """This is the func picked up by the celery worker for the sync version
     of the endpoint. Gets the result and compresses it for storage in the result backend."""
@@ -562,7 +562,7 @@ def do_gene_stats_single_gene_multi_input(body, matrix_id, gene_id, token):
         return {"result": {"usage_notices": usage_notices, "records": records}}
 
 
-@shared_task(ignore_result=False)
+@shared_task(ignore_result=False, name='do_async_gene_stats_single_gene_multi_input')
 def do_async_gene_stats_single_gene_multi_input(body, matrix_id, analysis_id, username, token):
     """This is the func picked up by the celery worker for the sync version
     of the endpoint. Gets the result and compresses it for storage in the result backend."""

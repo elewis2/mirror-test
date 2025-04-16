@@ -129,8 +129,8 @@ def do_matrix_spearman_correlation(body, matrix_id, analysis_id):
 
         return response
 
-
-@shared_task(ignore_result=False)
+# specify the name here or else flask assumes this is in the matrices.py file
+@shared_task(ignore_result=False, name='do_async_matrix_spearman_correlation')
 def do_async_matrix_spearman_correlation(body, matrix_id, analysis_id, username):
     response = do_matrix_spearman_correlation(body, matrix_id, analysis_id)
     response = json.dumps(response)
@@ -142,7 +142,9 @@ def do_async_matrix_spearman_correlation(body, matrix_id, analysis_id, username)
 @blueprint.arguments(InputGeneListSchema)
 @blueprint.response(200, result_schema(SpearmanListSchema, many=False))
 def start_matrix_spearman_correlation(body, matrix_id, analysis_id):
-    """ """
+    """
+    Does spearman calculations for one analysis against a specified matrix.
+    """
     token = validate_token(request)
     result = do_matrix_spearman_correlation(body, matrix_id, analysis_id)
     return db.jsonify(result)
@@ -154,7 +156,7 @@ def start_matrix_spearman_correlation(body, matrix_id, analysis_id):
 @blueprint.arguments(InputGeneListSchema)
 def start_async_matrix_spearman_correlation(body, matrix_id, analysis_id):
     """
-    Async version of the above endpoint.
+    Async version of the above endpoint. Sends the task to a queue.
     """
     token = validate_token(request)
     queue = get_queue(request.args, token)

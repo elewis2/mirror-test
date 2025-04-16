@@ -70,6 +70,8 @@ if application.env == 'production':
     current_config_path = os.path.join(global_config_path, 'production.ini')
 elif application.env == 'development':
     current_config_path = os.path.join(global_config_path, 'development.ini')
+elif application.env == 'local':
+    current_config_path = os.path.join(global_config_path, 'local.ini')
 else:
     current_config_path = os.path.join(global_config_path, 'test.ini')
 
