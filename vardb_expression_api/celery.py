@@ -41,9 +41,10 @@ def celery_init_app(app: Flask) -> Celery:
     )
 
     celery_app.conf.task_default_queue = 'nonproduction'
+    celery_app.autodiscover_tasks([app.name])
 
     celery_app.set_default()
-    application.extensions["celery"] = celery_app  # this should not be doing anything
+    application.extensions["celery"] = celery_app
     return celery_app
 
 
