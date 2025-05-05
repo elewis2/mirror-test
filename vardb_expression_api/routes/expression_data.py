@@ -311,10 +311,14 @@ def get_project_expression_metadata(project_id):
         )
     with conn.begin():
         # check_comparator_version, use appropriate comparator cols
-        comparator_columns = conn.execute(text("""
+        comparator_columns = conn.execute(
+            text(
+                """
             select column_name from information_schema.columns
             where table_name = 'comparator';
-        """)).fetchall()
+        """
+            )
+        ).fetchall()
         comparator_columns = [item[0] for item in comparator_columns]
         if 'disease_comparator_1' in comparator_columns:
             disease_comparator_cols = """disease_comparator_1,
