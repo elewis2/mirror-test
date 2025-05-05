@@ -91,9 +91,9 @@ class ProjectSchema(Schema):
     ped_pog_id = fields.String()
     cancer_diagnosis = fields.String()
     disease_comparator_for_analysis = fields.String()
-    disease_comparator_1 = fields.String()
     disease_comparator_2 = fields.String()
     disease_comparator_3 = fields.String()
+    disease_comparator_4 = fields.String()
     oncotree_tumour_type = fields.String()
     normal_comparator_biopsy_site = fields.String()
     normal_comparator_primary_site = fields.String()
@@ -346,9 +346,9 @@ def get_project_expression_metadata(project_id):
         ped_pog_id,
         cancer_diagnosis,
         disease_comparator_for_analysis,
-        disease_comparator_1,
         disease_comparator_2,
         disease_comparator_3,
+        disease_comparator_4,
         oncotree_tumour_type,
         cc.normal_comparatory_biopsy_site AS normal_comparator_biopsy_site,
         cc.normal_comparatory_primary_site AS normal_comparator_primary_site,
