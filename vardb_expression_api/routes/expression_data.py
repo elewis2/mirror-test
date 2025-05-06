@@ -91,9 +91,9 @@ class ProjectSchema(Schema):
     ped_pog_id = fields.String()
     cancer_diagnosis = fields.String()
     disease_comparator_for_analysis = fields.String()
-    disease_comparator_1 = fields.String()
     disease_comparator_2 = fields.String()
     disease_comparator_3 = fields.String()
+    disease_comparator_4 = fields.String()
     oncotree_tumour_type = fields.String()
     normal_comparator_biopsy_site = fields.String()
     normal_comparator_primary_site = fields.String()
@@ -310,9 +310,28 @@ def get_project_expression_metadata(project_id):
             exc='You do not have permission to access data from this project.',
         )
     with conn.begin():
-        project_metadata = conn.execute(
+        # check_comparator_version, use appropriate comparator cols
+        comparator_columns = conn.execute(
             text(
                 """
+            select column_name from information_schema.columns
+            where table_name = 'comparator';
+        """
+            )
+        ).fetchall()
+        comparator_columns = [item[0] for item in comparator_columns]
+        if 'disease_comparator_1' in comparator_columns:
+            disease_comparator_cols = """disease_comparator_1,
+        disease_comparator_2,
+        disease_comparator_3,"""
+        else:
+            disease_comparator_cols = """disease_comparator_2,
+        disease_comparator_3,
+        disease_comparator_4,"""
+
+        project_metadata = conn.execute(
+            text(
+                f"""
     SELECT
         DISTINCT
         proj.name AS project_name,
@@ -346,9 +365,7 @@ def get_project_expression_metadata(project_id):
         ped_pog_id,
         cancer_diagnosis,
         disease_comparator_for_analysis,
-        disease_comparator_1,
-        disease_comparator_2,
-        disease_comparator_3,
+{disease_comparator_cols}
         oncotree_tumour_type,
         cc.normal_comparatory_biopsy_site AS normal_comparator_biopsy_site,
         cc.normal_comparatory_primary_site AS normal_comparator_primary_site,
