@@ -174,6 +174,33 @@ Install the app as shown above. (You do not need to start it.) Then run
 FLASK_ENV='development' pytest tests
 ```
 
+### Targeting the mirror db
+
+When the main vardb is down, this microservice will switch to using the mirror db.
+The mirror db info is configurable in the ini files. You can test switching to the
+mirror db by exporting SSH_USER, SSH_PASS and MARKER_FILENAME in the env. Then you can
+run the app with flask as shown above.
+
+You'll also need to create the markerfile - you can do this in the location the
+microservice is going to check with, e.g.,
+
+```bash
+touch /tmp/test.marker
+```
+
+You can also set the MARKER_HOST and MARKER_PORT in the env; if you don't have access to
+the location in the config where the markerfile appears by default, you may want to change
+these. Be sure to set the SSH_USER and SSH_PASS variables or else the microservice will not
+try to find the markerfile.
+
+Do not use the same markerfile name that the microservice is actually using.
+If you do, the production api and microservice will switch to the mirror db.
+At this time the mirror db's contents are not identical to the regular db's
+contents.
+
+Once the MARKER_FILENAME is set and the microservice is running, creating and removing this file
+should cause the microservice to switch back and forth between the main and mirror dbs.
+
 ### Deployment (UWSGI)
 
 The vardb expression microservice runs on vardbmicro with uwsgi. The build and deployment plans are stored in bamboo.
