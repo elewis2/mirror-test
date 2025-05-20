@@ -379,7 +379,8 @@ def do_async_gene_stats_multiple(username, matrix_id, body):
 def start_gene_stats_multiple(body, matrix_id):
     """"""
     token = validate_token(request)
-    check_matrix_access(conn, token, matrix_id)
+    with db.Conn() as conn:
+        check_matrix_access(conn, token, matrix_id)
     result = do_gene_stats_multiple(body, matrix_id)
     return db.jsonify(result)
 
@@ -391,7 +392,8 @@ def start_async_gene_stats_multiple(body, matrix_id):
     Async version of the above endpoint. Sends the task to a queue.
     """
     token = validate_token(request)
-    check_matrix_access(conn, token, matrix_id)
+    with db.Conn() as conn:
+        check_matrix_access(conn, token, matrix_id)
     queue = get_queue(request.args, token)
     result = do_async_gene_stats_multiple.apply_async(
         [token['preferred_username'], matrix_id, body], queue=queue
@@ -452,7 +454,8 @@ def start_stats_on_analysis_id(matrix_id, analysis_id):
     Calculate percentile and kIQR for input expression_value values against the current matrix
     """
     token = validate_token(request)
-    check_matrix_access(conn, token, matrix_id)
+    with db.Conn() as conn:
+        check_matrix_access(conn, token, matrix_id)
     result = do_stats_on_analysis_id(body, matrix_id, analysis_id)
     return db.jsonify(result)
 
@@ -467,7 +470,8 @@ def start_async_stats_on_analysis_id(matrix_id, analysis_id):
     Async version of the above endpoint. Sends the task to a queue.
     """
     token = validate_token(request)
-    check_matrix_access(conn, token, matrix_id)
+    with db.Conn() as conn:
+        check_matrix_access(conn, token, matrix_id)
     queue = get_queue(request.args, token)
     result = do_async_stats_on_analysis_id.apply_async(
         [token['preferred_username'], matrix_id, analysis_id, body],
@@ -538,7 +542,8 @@ def start_gene_stats_single(body, matrix_id, gene_id):
     Gets the percentile and kiqr of an expression_value value for a single gene compared to the current matrix
     """
     token = validate_token(request)
-    check_matrix_access(conn, token, matrix_id)
+    with db.Conn() as conn:
+        check_matrix_access(conn, token, matrix_id)
     result = do_gene_stats_single(body, matrix_id, gene_id)
     return db.jsonify(result)
 
@@ -550,7 +555,8 @@ def start_async_gene_stats_single(body, matrix_id, gene_id):
     Async version of the above endpoint. Sends the task to a queue.
     """
     token = validate_token(request)
-    check_matrix_access(conn, token, matrix_id)
+    with db.Conn() as conn:
+        check_matrix_access(conn, token, matrix_id)
     queue = get_queue(request.args, token)
     result = do_async_gene_stats_single.apply_async(
         [token['preferred_username'], matrix_id, gene_id, body],
@@ -600,7 +606,8 @@ def start_gene_stats_single_gene_multi_input(body, matrix_id, gene_id):
     for a single gene compared to the current matrix.
     """
     token = validate_token(request)
-    check_matrix_access(conn, token, matrix_id)
+    with db.Conn() as conn:
+        check_matrix_access(conn, token, matrix_id)
     result = do_gene_stats_single_gene_multi_input(body, matrix_id, gene_id)
     return db.jsonify(result)
 
@@ -612,7 +619,8 @@ def start_async_gene_stats_single_gene_multi_input(body, matrix_id, gene_id):
     Async version of the above endpoint. Sends the task to a queue.
     """
     token = validate_token(request)
-    check_matrix_access(conn, token, matrix_id)
+    with db.Conn() as conn:
+        check_matrix_access(conn, token, matrix_id)
     queue = get_queue(request.args, token)
     result = result = do_async_gene_stats_single_gene_multi_input.apply_async(
         [token['preferred_username'], matrix_id, gene_id, body],
