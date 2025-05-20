@@ -221,7 +221,7 @@ Install the app as shown above.
 
 To start a new uwsgi process:
 
-Export celery-related env vars:
+Export celery-related env vars. Then, start the flask app, the celery worker/s and the worker monitor.
 
 (If you want to allow certain users to access the production queue,
 which has a higher priority than the nonproduction queue, add them to the production
@@ -242,6 +242,9 @@ celery -A vardb_expression_api worker \
     --max-tasks-per-child 1 \
     --queues production,nonproduction \
     --detach
+
+
+celery -A vardb_expression_api flower --broker=redis://vardbmicrodev/3 --logging=debug --purge_offline_workers=10 --persistent=False
 ```
 
 See above for instructions on setting up the celery worker needed for async endpoints.

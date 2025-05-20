@@ -364,7 +364,7 @@ def do_gene_stats_multiple(body, matrix_id, token):
 
 
 @shared_task(ignore_result=False, name='do_async_gene_stats_multiple')
-def do_async_gene_stats_multiple(body, matrix_id, username, token):
+def do_async_gene_stats_multiple(username, matrix_id, body, token):
     """This is the func picked up by the celery worker for the sync version
     of the endpoint. Gets the result and compresses it for storage in the result backend.
     """
@@ -393,7 +393,7 @@ def start_async_gene_stats_multiple(body, matrix_id):
     token = validate_token(request)
     queue = get_queue(request.args, token)
     result = do_async_gene_stats_multiple.apply_async(
-        [body, matrix_id, token['preferred_username']], {'token': token}, queue=queue
+        [token['preferred_username'], matrix_id, body], {'token': token}, queue=queue
     )
     return {'result_id': result.id}
 
@@ -430,7 +430,7 @@ def do_stats_on_analysis_id(body, matrix_id, analysis_id, token):
 
 
 @shared_task(ignore_result=False, name='do_async_stats_on_analysis_id')
-def do_async_stats_on_analysis_id(body, matrix_id, analysis_id, username, token):
+def do_async_stats_on_analysis_id(username, matrix_id, analysis_id, body, token):
     """This is the func picked up by the celery worker for the sync version
     of the endpoint. Gets the result and compresses it for storage in the result backend.
     """
@@ -468,7 +468,7 @@ def start_async_stats_on_analysis_id(matrix_id, analysis_id):
     token = validate_token(request)
     queue = get_queue(request.args, token)
     result = do_async_stats_on_analysis_id.apply_async(
-        [matrix_id, analysis_id, token['preferred_username']],
+        [token['preferred_username'], matrix_id, analysis_id, body],
         {'token': token},
         queue=queue,
     )
@@ -519,7 +519,7 @@ def do_gene_stats_single(body, matrix_id, gene_id, token):
 
 
 @shared_task(ignore_result=False, name='do_async_gene_stats_single')
-def do_async_gene_stats_single(body, matrix_id, gene_id, username, token):
+def do_async_gene_stats_single(username, matrix_id, gene_id, body, token):
     """This is the func picked up by the celery worker for the sync version
     of the endpoint. Gets the result and compresses it for storage in the result backend.
     """
@@ -552,7 +552,7 @@ def start_async_gene_stats_single(body, matrix_id, gene_id):
     token = validate_token(request)
     queue = get_queue(request.args, token)
     result = do_async_gene_stats_single.apply_async(
-        [body, matrix_id, gene_id, token['preferred_username']],
+        [token['preferred_username'], matrix_id, gene_id, body],
         {'token': token},
         queue=queue,
     )
@@ -581,7 +581,7 @@ def do_gene_stats_single_gene_multi_input(body, matrix_id, gene_id, token):
 
 
 @shared_task(ignore_result=False, name='do_async_gene_stats_single_gene_multi_input')
-def do_async_gene_stats_single_gene_multi_input(body, matrix_id, analysis_id, username, token):
+def do_async_gene_stats_single_gene_multi_input(username, matrix_id, analysis_id, body, token):
     """This is the func picked up by the celery worker for the sync version
     of the endpoint. Gets the result and compresses it for storage in the result backend.
     """
@@ -615,7 +615,7 @@ def start_async_gene_stats_single_gene_multi_input(body, matrix_id, gene_id):
     token = validate_token(request)
     queue = get_queue(request.args, token)
     result = result = do_async_gene_stats_single_gene_multi_input.apply_async(
-        [body, matrix_id, gene_id, token['preferred_username']],
+        [token['preferred_username'], matrix_id, gene_id, body],
         {'token': token},
         queue=queue,
     )
