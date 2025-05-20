@@ -134,7 +134,7 @@ def do_matrix_spearman_correlation(body, matrix_id, analysis_id):
 
 # specify the name here or else flask assumes this is in the matrices.py file
 @shared_task(ignore_result=False, name='do_async_matrix_spearman_correlation')
-def do_async_matrix_spearman_correlation(body, matrix_id, analysis_id, username):
+def do_async_matrix_spearman_correlation(username, matrix_id, analysis_id, body):
     response = do_matrix_spearman_correlation(body, matrix_id, analysis_id)
     response = json.dumps(response)
     response = response.encode('utf-8')
@@ -165,6 +165,6 @@ def start_async_matrix_spearman_correlation(body, matrix_id, analysis_id):
     token = validate_token(request)
     queue = get_queue(request.args, token)
     result = do_async_matrix_spearman_correlation.apply_async(
-        [body, matrix_id, analysis_id, token['preferred_username']], queue=queue
+        [token['preferred_username'], matrix_id, analysis_id, body], queue=queue
     )
     return {'result_id': result.id}

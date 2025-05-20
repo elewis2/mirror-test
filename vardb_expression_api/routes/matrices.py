@@ -676,7 +676,7 @@ def get_all_expression_for_gene_in_multiple_matrices(body, gene_id):
 
 # specify the name here or else flask assumes this is in the matrices.py file
 @shared_task(ignore_result=False, name='async_get_all_expression_values_for_gene')
-def async_get_all_expression_values_for_gene(body, gene_id, username):
+def async_get_all_expression_values_for_gene(username, gene_id, body):
     response = get_all_expression_for_gene_in_multiple_matrices(body, gene_id)
     response = json.dumps(response)
     response = response.encode('utf-8')
@@ -700,7 +700,7 @@ def start_async_get_all_expression_for_gene_in_multiple_matrices(body, gene_id):
     token = validate_token(request)
     queue = get_queue(request.args, token)
     result = async_get_all_expression_values_for_gene.apply_async(
-        [body, gene_id, token['preferred_username']], queue=queue
+        [token['preferred_username'], gene_id, body], queue=queue
     )
     return {'result_id': result.id}
 

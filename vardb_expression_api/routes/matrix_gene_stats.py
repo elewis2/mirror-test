@@ -344,7 +344,7 @@ def get_session_id():
 # stats on an input dict of gene:expression value
 
 
-def do_gene_stats_multiple(body, matrix_id, token):
+def do_gene_stats_multiple(body, matrix_id):
     """Defines the work for both async and sync versions of the endpoint."""
     df = pd.DataFrame(body['data'])
     if df.empty:
@@ -354,7 +354,6 @@ def do_gene_stats_multiple(body, matrix_id, token):
         matrix_id_found = verify_matrix_id(conn, matrix_id)
         if not matrix_id_found:
             abort(HTTPStatus.NOT_FOUND, 'matrix id not found')
-        check_matrix_access(conn, token, matrix_id)
 
         output = do_stats_on_input_df(conn, df, matrix_id)
 
@@ -364,11 +363,11 @@ def do_gene_stats_multiple(body, matrix_id, token):
 
 
 @shared_task(ignore_result=False, name='do_async_gene_stats_multiple')
-def do_async_gene_stats_multiple(username, matrix_id, body, token):
+def do_async_gene_stats_multiple(username, matrix_id, body):
     """This is the func picked up by the celery worker for the sync version
     of the endpoint. Gets the result and compresses it for storage in the result backend.
     """
-    response = do_gene_stats_multiple(body, matrix_id, token)
+    response = do_gene_stats_multiple(body, matrix_id)
     response = json.dumps(response)
     response = response.encode('utf-8')
     return lzma.compress(response)
@@ -380,7 +379,8 @@ def do_async_gene_stats_multiple(username, matrix_id, body, token):
 def start_gene_stats_multiple(body, matrix_id):
     """"""
     token = validate_token(request)
-    result = do_gene_stats_multiple(body, matrix_id, token)
+    check_matrix_access(conn, token, matrix_id)
+    result = do_gene_stats_multiple(body, matrix_id)
     return db.jsonify(result)
 
 
@@ -391,9 +391,10 @@ def start_async_gene_stats_multiple(body, matrix_id):
     Async version of the above endpoint. Sends the task to a queue.
     """
     token = validate_token(request)
+    check_matrix_access(conn, token, matrix_id)
     queue = get_queue(request.args, token)
     result = do_async_gene_stats_multiple.apply_async(
-        [token['preferred_username'], matrix_id, body], {'token': token}, queue=queue
+        [token['preferred_username'], matrix_id, body], queue=queue
     )
     return {'result_id': result.id}
 
@@ -401,12 +402,11 @@ def start_async_gene_stats_multiple(body, matrix_id):
 # stats on an input analysis_id
 
 
-def do_stats_on_analysis_id(body, matrix_id, analysis_id, token):
+def do_stats_on_analysis_id(body, matrix_id, analysis_id):
     with db.Conn() as conn:
         matrix_id_found = verify_matrix_id(conn, matrix_id)
         if not matrix_id_found:
             abort(HTTPStatus.NOT_FOUND, 'matrix id not found')
-        check_matrix_access(conn=conn, token=token, matrix_id=matrix_id)
         with conn.begin():
             analysis_id_found = conn.execute(
                 text(
@@ -430,11 +430,11 @@ def do_stats_on_analysis_id(body, matrix_id, analysis_id, token):
 
 
 @shared_task(ignore_result=False, name='do_async_stats_on_analysis_id')
-def do_async_stats_on_analysis_id(username, matrix_id, analysis_id, body, token):
+def do_async_stats_on_analysis_id(username, matrix_id, analysis_id, body):
     """This is the func picked up by the celery worker for the sync version
     of the endpoint. Gets the result and compresses it for storage in the result backend.
     """
-    response = do_stats_on_analysis_id(body, matrix_id, analysis_id, token)
+    response = do_stats_on_analysis_id(body, matrix_id, analysis_id)
     response = json.dumps(response)
     response = response.encode('utf-8')
     return lzma.compress(response)
@@ -452,7 +452,8 @@ def start_stats_on_analysis_id(matrix_id, analysis_id):
     Calculate percentile and kIQR for input expression_value values against the current matrix
     """
     token = validate_token(request)
-    result = do_stats_on_analysis_id(body, matrix_id, analysis_id, token)
+    check_matrix_access(conn, token, matrix_id)
+    result = do_stats_on_analysis_id(body, matrix_id, analysis_id)
     return db.jsonify(result)
 
 
@@ -466,10 +467,10 @@ def start_async_stats_on_analysis_id(matrix_id, analysis_id):
     Async version of the above endpoint. Sends the task to a queue.
     """
     token = validate_token(request)
+    check_matrix_access(conn, token, matrix_id)
     queue = get_queue(request.args, token)
     result = do_async_stats_on_analysis_id.apply_async(
         [token['preferred_username'], matrix_id, analysis_id, body],
-        {'token': token},
         queue=queue,
     )
 
@@ -481,14 +482,12 @@ def start_async_stats_on_analysis_id(matrix_id, analysis_id):
 # there are two other ways to do this now
 
 
-def do_gene_stats_single(body, matrix_id, gene_id, token):
+def do_gene_stats_single(body, matrix_id, gene_id):
     with db.Conn() as conn:
         matrix_id_found = verify_matrix_id(conn, matrix_id)
 
         if not matrix_id_found:
             abort(HTTPStatus.NOT_FOUND, 'matrix id not found')
-
-        check_matrix_access(conn, token, matrix_id)
 
         percentile = calculate_percentile_for_single_gene(
             conn, matrix_id, gene_id, body['expression_value']
@@ -519,11 +518,11 @@ def do_gene_stats_single(body, matrix_id, gene_id, token):
 
 
 @shared_task(ignore_result=False, name='do_async_gene_stats_single')
-def do_async_gene_stats_single(username, matrix_id, gene_id, body, token):
+def do_async_gene_stats_single(username, matrix_id, gene_id, body):
     """This is the func picked up by the celery worker for the sync version
     of the endpoint. Gets the result and compresses it for storage in the result backend.
     """
-    response = do_gene_stats_single(body, matrix_id, gene_id, token)
+    response = do_gene_stats_single(body, matrix_id, gene_id)
     response = json.dumps(response)
     response = response.encode('utf-8')
     return lzma.compress(response)
@@ -539,7 +538,8 @@ def start_gene_stats_single(body, matrix_id, gene_id):
     Gets the percentile and kiqr of an expression_value value for a single gene compared to the current matrix
     """
     token = validate_token(request)
-    result = do_gene_stats_single(body, matrix_id, gene_id, token)
+    check_matrix_access(conn, token, matrix_id)
+    result = do_gene_stats_single(body, matrix_id, gene_id)
     return db.jsonify(result)
 
 
@@ -550,10 +550,10 @@ def start_async_gene_stats_single(body, matrix_id, gene_id):
     Async version of the above endpoint. Sends the task to a queue.
     """
     token = validate_token(request)
+    check_matrix_access(conn, token, matrix_id)
     queue = get_queue(request.args, token)
     result = do_async_gene_stats_single.apply_async(
         [token['preferred_username'], matrix_id, gene_id, body],
-        {'token': token},
         queue=queue,
     )
     return {'result_id': result.id}
@@ -563,14 +563,12 @@ def start_async_gene_stats_single(body, matrix_id, gene_id):
 # stats on multiple values for a single gene
 
 
-def do_gene_stats_single_gene_multi_input(body, matrix_id, gene_id, token):
+def do_gene_stats_single_gene_multi_input(body, matrix_id, gene_id):
     with db.Conn() as conn:
         matrix_id_found = verify_matrix_id(conn, matrix_id)
 
         if not matrix_id_found:
             abort(HTTPStatus.NOT_FOUND, 'matrix id not found')
-
-        check_matrix_access(conn, token, matrix_id)
 
         df = pd.DataFrame(body['data'], columns=['label', 'expression_value'])
         output_df = do_stats_for_multiple_inputs_on_single_gene(conn, df, matrix_id, gene_id)
@@ -581,11 +579,11 @@ def do_gene_stats_single_gene_multi_input(body, matrix_id, gene_id, token):
 
 
 @shared_task(ignore_result=False, name='do_async_gene_stats_single_gene_multi_input')
-def do_async_gene_stats_single_gene_multi_input(username, matrix_id, analysis_id, body, token):
+def do_async_gene_stats_single_gene_multi_input(username, matrix_id, analysis_id, body):
     """This is the func picked up by the celery worker for the sync version
     of the endpoint. Gets the result and compresses it for storage in the result backend.
     """
-    response = do_gene_stats_single_gene_multi_input(body, matrix_id, gene_id, token)
+    response = do_gene_stats_single_gene_multi_input(body, matrix_id, gene_id)
     response = json.dumps(response)
     response = response.encode('utf-8')
     return lzma.compress(response)
@@ -602,7 +600,8 @@ def start_gene_stats_single_gene_multi_input(body, matrix_id, gene_id):
     for a single gene compared to the current matrix.
     """
     token = validate_token(request)
-    result = do_gene_stats_single_gene_multi_input(body, matrix_id, gene_id, token)
+    check_matrix_access(conn, token, matrix_id)
+    result = do_gene_stats_single_gene_multi_input(body, matrix_id, gene_id)
     return db.jsonify(result)
 
 
@@ -613,10 +612,10 @@ def start_async_gene_stats_single_gene_multi_input(body, matrix_id, gene_id):
     Async version of the above endpoint. Sends the task to a queue.
     """
     token = validate_token(request)
+    check_matrix_access(conn, token, matrix_id)
     queue = get_queue(request.args, token)
     result = result = do_async_gene_stats_single_gene_multi_input.apply_async(
         [token['preferred_username'], matrix_id, gene_id, body],
-        {'token': token},
         queue=queue,
     )
     return {'result_id': result.id}
