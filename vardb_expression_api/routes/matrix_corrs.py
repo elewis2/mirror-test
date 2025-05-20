@@ -1,6 +1,7 @@
 """
 Provides the spearman correlation endpoints.
 """
+
 import uuid
 from http import HTTPStatus
 import math
@@ -88,9 +89,10 @@ blueprint = matrices_blueprint
 def result_schema(schema, many=True):
     if many:
         return Schema.from_dict(
-            {"result": fields.List(fields.Nested(schema))}, name=f'{schema.__name__}ResultList'
+            {'result': fields.List(fields.Nested(schema))},
+            name=f'{schema.__name__}ResultList',
         )
-    return Schema.from_dict({"result": fields.Nested(schema)}, name=f'{schema.__name__}Result')
+    return Schema.from_dict({'result': fields.Nested(schema)}, name=f'{schema.__name__}Result')
 
 
 def get_session_id():
@@ -99,8 +101,8 @@ def get_session_id():
 
 def do_matrix_spearman_correlation(body, matrix_id, analysis_id):
     gene_list_name = None
-    if "gene_list_name" in body:
-        gene_list_name = body["gene_list_name"]
+    if 'gene_list_name' in body:
+        gene_list_name = body['gene_list_name']
 
     with db.Conn() as conn:
         verify_matrix_id(conn, matrix_id)
@@ -110,20 +112,20 @@ def do_matrix_spearman_correlation(body, matrix_id, analysis_id):
             analysis_id=analysis_id,
             gene_list_name=gene_list_name,
         )
-        records = [row._asdict() for row in output["output"]]
-        gene_list = [row._asdict() for row in output["gene_list"]]
-        gene_list_name = output["gene_list_name"]
+        records = [row._asdict() for row in output['output']]
+        gene_list = [row._asdict() for row in output['gene_list']]
+        gene_list_name = output['gene_list_name']
         usage_notices = get_usage_notices(conn, matrix_id)
 
         # timenow is included for test purposes - it lets us check whether
         # requests are being prioritized correctly
         response = {
-            "result": {
-                "usage_notices": usage_notices,
-                "records": records,
-                "gene_list": gene_list,
-                "gene_list_name": gene_list_name,
-                "timenow": datetime.datetime.now().timestamp(),
+            'result': {
+                'usage_notices': usage_notices,
+                'records': records,
+                'gene_list': gene_list,
+                'gene_list_name': gene_list_name,
+                'timenow': datetime.datetime.now().timestamp(),
             }
         }
 
@@ -139,7 +141,7 @@ def do_async_matrix_spearman_correlation(body, matrix_id, analysis_id, username)
     return lzma.compress(response)
 
 
-@blueprint.route("/<string:matrix_id>/spearman-correlation/<string:analysis_id>", methods=["GET"])
+@blueprint.route('/<string:matrix_id>/spearman-correlation/<string:analysis_id>', methods=['GET'])
 @blueprint.arguments(InputGeneListSchema)
 @blueprint.response(200, result_schema(SpearmanListSchema, many=False))
 def start_matrix_spearman_correlation(body, matrix_id, analysis_id):
@@ -152,7 +154,8 @@ def start_matrix_spearman_correlation(body, matrix_id, analysis_id):
 
 
 @blueprint.route(
-    "/<string:matrix_id>/spearman-correlation/<string:analysis_id>/async", methods=["GET"]
+    '/<string:matrix_id>/spearman-correlation/<string:analysis_id>/async',
+    methods=['GET'],
 )
 @blueprint.arguments(InputGeneListSchema)
 def start_async_matrix_spearman_correlation(body, matrix_id, analysis_id):
@@ -164,4 +167,4 @@ def start_async_matrix_spearman_correlation(body, matrix_id, analysis_id):
     result = do_async_matrix_spearman_correlation.apply_async(
         [body, matrix_id, analysis_id, token['preferred_username']], queue=queue
     )
-    return {"result_id": result.id}
+    return {'result_id': result.id}

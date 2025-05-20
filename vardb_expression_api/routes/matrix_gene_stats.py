@@ -1,6 +1,7 @@
 """
 Provides the expression endpoints.
 """
+
 import uuid
 from http import HTTPStatus
 import math
@@ -154,13 +155,16 @@ class InputRpkmSchema(Schema):
 
 class InputRpkmGeneSchema(InputRpkmSchema):
     gene_id = fields.String(
-        required=True, metadata={'description': 'The ID of the gene as it appears in the matrix'}
+        required=True,
+        metadata={'description': 'The ID of the gene as it appears in the matrix'},
     )
 
 
 class InputRpkmGeneListSchema(Schema):
     data = fields.List(
-        fields.Nested(InputRpkmGeneSchema), required=True, validate=validate.Length(min=1)
+        fields.Nested(InputRpkmGeneSchema),
+        required=True,
+        validate=validate.Length(min=1),
     )
 
 
@@ -179,14 +183,17 @@ class InputExpvalListSchema(InputExpvalSchema):
 
 class InputExpvalGeneSchema(InputExpvalSchema):
     gene_id = fields.String(
-        required=True, metadata={'description': 'The ID of the gene as it appears in the matrix'}
+        required=True,
+        metadata={'description': 'The ID of the gene as it appears in the matrix'},
     )
     expression_values = fields.List(fields.Nested(InputExpvalSchema))
 
 
 class InputExpvalGeneListSchema(Schema):
     data = fields.List(
-        fields.Nested(InputExpvalGeneSchema), required=True, validate=validate.Length(min=1)
+        fields.Nested(InputExpvalGeneSchema),
+        required=True,
+        validate=validate.Length(min=1),
     )
 
 
@@ -321,9 +328,10 @@ class InputMatrixListSchema(Schema):
 def result_schema(schema, many=True):
     if many:
         return Schema.from_dict(
-            {"result": fields.List(fields.Nested(schema))}, name=f'{schema.__name__}ResultList'
+            {'result': fields.List(fields.Nested(schema))},
+            name=f'{schema.__name__}ResultList',
         )
-    return Schema.from_dict({"result": fields.Nested(schema)}, name=f'{schema.__name__}Result')
+    return Schema.from_dict({'result': fields.Nested(schema)}, name=f'{schema.__name__}Result')
 
 
 blueprint = matrices_blueprint
@@ -340,7 +348,7 @@ def do_gene_stats_multiple(body, matrix_id, token):
     """Defines the work for both async and sync versions of the endpoint."""
     df = pd.DataFrame(body['data'])
     if df.empty:
-        return {"result": {"usage_notices": [], "records": []}}
+        return {'result': {'usage_notices': [], 'records': []}}
 
     with db.Conn() as conn:
         matrix_id_found = verify_matrix_id(conn, matrix_id)
@@ -352,13 +360,14 @@ def do_gene_stats_multiple(body, matrix_id, token):
 
         records = output.to_dict(orient='records')
         usage_notices = get_usage_notices(conn, matrix_id)
-        return {"result": {"usage_notices": usage_notices, "records": records}}
+        return {'result': {'usage_notices': usage_notices, 'records': records}}
 
 
 @shared_task(ignore_result=False, name='do_async_gene_stats_multiple')
 def do_async_gene_stats_multiple(body, matrix_id, username, token):
     """This is the func picked up by the celery worker for the sync version
-    of the endpoint. Gets the result and compresses it for storage in the result backend."""
+    of the endpoint. Gets the result and compresses it for storage in the result backend.
+    """
     response = do_gene_stats_multiple(body, matrix_id, token)
     response = json.dumps(response)
     response = response.encode('utf-8')
@@ -384,9 +393,9 @@ def start_async_gene_stats_multiple(body, matrix_id):
     token = validate_token(request)
     queue = get_queue(request.args, token)
     result = do_async_gene_stats_multiple.apply_async(
-        [body, matrix_id, token['preferred_username']], token, queue=queue
+        [body, matrix_id, token['preferred_username']], {'token': token}, queue=queue
     )
-    return {"result_id": result.id}
+    return {'result_id': result.id}
 
 
 # stats on an input analysis_id
@@ -417,13 +426,14 @@ def do_stats_on_analysis_id(body, matrix_id, analysis_id, token):
 
         records = output.to_dict(orient='records')
         usage_notices = get_usage_notices(conn, matrix_id)
-        return {"result": {"usage_notices": usage_notices, "records": records}}
+        return {'result': {'usage_notices': usage_notices, 'records': records}}
 
 
 @shared_task(ignore_result=False, name='do_async_stats_on_analysis_id')
 def do_async_stats_on_analysis_id(body, matrix_id, analysis_id, username, token):
     """This is the func picked up by the celery worker for the sync version
-    of the endpoint. Gets the result and compresses it for storage in the result backend."""
+    of the endpoint. Gets the result and compresses it for storage in the result backend.
+    """
     response = do_stats_on_analysis_id(body, matrix_id, analysis_id, token)
     response = json.dumps(response)
     response = response.encode('utf-8')
@@ -431,7 +441,8 @@ def do_async_stats_on_analysis_id(body, matrix_id, analysis_id, username, token)
 
 
 @blueprint.route(
-    '/<string:matrix_id>/stats-from-rsem-analysis/<string:analysis_id>', methods=['POST']
+    '/<string:matrix_id>/stats-from-rsem-analysis/<string:analysis_id>',
+    methods=['POST'],
 )
 @blueprint.response(200, result_schema(StatsVerboseFromAnalysisSchema, many=False))
 def start_stats_on_analysis_id(matrix_id, analysis_id):
@@ -446,7 +457,8 @@ def start_stats_on_analysis_id(matrix_id, analysis_id):
 
 
 @blueprint.route(
-    '/<string:matrix_id>/stats-from-rsem-analysis/<string:analysis_id>/async', methods=['POST']
+    '/<string:matrix_id>/stats-from-rsem-analysis/<string:analysis_id>/async',
+    methods=['POST'],
 )
 @blueprint.response(200, result_schema(StatsVerboseFromAnalysisSchema, many=False))
 def start_async_stats_on_analysis_id(matrix_id, analysis_id):
@@ -456,9 +468,12 @@ def start_async_stats_on_analysis_id(matrix_id, analysis_id):
     token = validate_token(request)
     queue = get_queue(request.args, token)
     result = do_async_stats_on_analysis_id.apply_async(
-        [matrix_id, analysis_id, token['preferred_username']], token, queue=queue
+        [matrix_id, analysis_id, token['preferred_username']],
+        {'token': token},
+        queue=queue,
     )
-    return {"result_id": result.id}
+
+    return {'result_id': result.id}
 
 
 # can probably sunset this (or the next one)
@@ -491,22 +506,23 @@ def do_gene_stats_single(body, matrix_id, gene_id, token):
         percent_zeroes = calculate_percent_zeroes_for_single_gene(conn, matrix_id, gene_id)
         records = [
             {
-                "percentile": percentile,
-                "kiqr": kiqr,
-                "zscore": zscore,
-                "log2_zscore_with_minvals": log2_zscore_with_minvals,
-                "log2_zscore_with_no_zeroes": log2_zscore_with_no_zeroes,
-                "percent_zeroes": percent_zeroes,
+                'percentile': percentile,
+                'kiqr': kiqr,
+                'zscore': zscore,
+                'log2_zscore_with_minvals': log2_zscore_with_minvals,
+                'log2_zscore_with_no_zeroes': log2_zscore_with_no_zeroes,
+                'percent_zeroes': percent_zeroes,
             }
         ]
         usage_notices = get_usage_notices(conn, matrix_id)
-        return {"result": {"usage_notices": usage_notices, "records": records}}
+        return {'result': {'usage_notices': usage_notices, 'records': records}}
 
 
 @shared_task(ignore_result=False, name='do_async_gene_stats_single')
 def do_async_gene_stats_single(body, matrix_id, gene_id, username, token):
     """This is the func picked up by the celery worker for the sync version
-    of the endpoint. Gets the result and compresses it for storage in the result backend."""
+    of the endpoint. Gets the result and compresses it for storage in the result backend.
+    """
     response = do_gene_stats_single(body, matrix_id, gene_id, token)
     response = json.dumps(response)
     response = response.encode('utf-8')
@@ -536,9 +552,11 @@ def start_async_gene_stats_single(body, matrix_id, gene_id):
     token = validate_token(request)
     queue = get_queue(request.args, token)
     result = do_async_gene_stats_single.apply_async(
-        [body, matrix_id, gene_id, token['preferred_username']], token, queue=queue
+        [body, matrix_id, gene_id, token['preferred_username']],
+        {'token': token},
+        queue=queue,
     )
-    return {"result_id": result.id}
+    return {'result_id': result.id}
 
 
 # can probably sunset this
@@ -559,13 +577,14 @@ def do_gene_stats_single_gene_multi_input(body, matrix_id, gene_id, token):
 
         records = output_df.to_dict(orient='records')
         usage_notices = get_usage_notices(conn, matrix_id)
-        return {"result": {"usage_notices": usage_notices, "records": records}}
+        return {'result': {'usage_notices': usage_notices, 'records': records}}
 
 
 @shared_task(ignore_result=False, name='do_async_gene_stats_single_gene_multi_input')
 def do_async_gene_stats_single_gene_multi_input(body, matrix_id, analysis_id, username, token):
     """This is the func picked up by the celery worker for the sync version
-    of the endpoint. Gets the result and compresses it for storage in the result backend."""
+    of the endpoint. Gets the result and compresses it for storage in the result backend.
+    """
     response = do_gene_stats_single_gene_multi_input(body, matrix_id, gene_id, token)
     response = json.dumps(response)
     response = response.encode('utf-8')
@@ -596,6 +615,8 @@ def start_async_gene_stats_single_gene_multi_input(body, matrix_id, gene_id):
     token = validate_token(request)
     queue = get_queue(request.args, token)
     result = result = do_async_gene_stats_single_gene_multi_input.apply_async(
-        [body, matrix_id, gene_id, token['preferred_username']], token, queue=queue
+        [body, matrix_id, gene_id, token['preferred_username']],
+        {'token': token},
+        queue=queue,
     )
-    return {"result_id": result.id}
+    return {'result_id': result.id}
