@@ -1,13 +1,17 @@
 """
 Provides the expression endpoints.
 """
+
 import uuid
 from http import HTTPStatus
 import math
 import json
+import lzma
+import datetime
 import pandas as pd
 import numpy as np
-from flask import request
+from celery import shared_task
+from flask import request, current_app
 from flask_smorest import Blueprint, abort
 from marshmallow import Schema, fields, validate
 from sqlalchemy import text
@@ -33,7 +37,6 @@ from vardb_expression_api.db.stats import (
     do_stats_for_multiple_inputs_on_single_gene,
     CREATE_GENE_MAP,
     GET_GENEMAPPED_INPUT,
-    do_spearman_corr_on_input_analysis_id,
     get_expression_for_gene_in_multiple_matrices,
     get_deseq_data_for_cohorts,
 )
@@ -136,6 +139,10 @@ class LibrarySchema(Schema):
     output_data_path = fields.String()
 
 
+class AsyncRequestSchema(Schema):
+    result_id = fields.UUID()
+
+
 class InputRpkmSchema(Schema):
     expression_value = fields.Float(
         metadata={
@@ -146,13 +153,16 @@ class InputRpkmSchema(Schema):
 
 class InputRpkmGeneSchema(InputRpkmSchema):
     gene_id = fields.String(
-        required=True, metadata={'description': 'The ID of the gene as it appears in the matrix'}
+        required=True,
+        metadata={'description': 'The ID of the gene as it appears in the matrix'},
     )
 
 
 class InputRpkmGeneListSchema(Schema):
     data = fields.List(
-        fields.Nested(InputRpkmGeneSchema), required=True, validate=validate.Length(min=1)
+        fields.Nested(InputRpkmGeneSchema),
+        required=True,
+        validate=validate.Length(min=1),
     )
 
 
@@ -171,14 +181,17 @@ class InputExpvalListSchema(InputExpvalSchema):
 
 class InputExpvalGeneSchema(InputExpvalSchema):
     gene_id = fields.String(
-        required=True, metadata={'description': 'The ID of the gene as it appears in the matrix'}
+        required=True,
+        metadata={'description': 'The ID of the gene as it appears in the matrix'},
     )
     expression_values = fields.List(fields.Nested(InputExpvalSchema))
 
 
 class InputExpvalGeneListSchema(Schema):
     data = fields.List(
-        fields.Nested(InputExpvalGeneSchema), required=True, validate=validate.Length(min=1)
+        fields.Nested(InputExpvalGeneSchema),
+        required=True,
+        validate=validate.Length(min=1),
     )
 
 
@@ -306,29 +319,6 @@ class InputGeneListSchema(Schema):
     )
 
 
-class SpearmanSchema(Schema):
-    analysis_id = fields.String(
-        metadata={'description': 'the id of the analysis that the input analysis is compared to'}
-    )
-    sc = fields.Float(metadata={'description': 'the spearman correlation'})
-
-
-class SpearmanGeneListSchema(Schema):
-    list_gene_id = fields.String(
-        metadata={'description': 'the id of the gene as it appears in the gene list'}
-    )
-    gene_used = fields.Bool(
-        metadata={'description': 'true if the gene was used in the calculations'}
-    )
-
-
-class SpearmanListSchema(Schema):
-    usage_notices = fields.List(fields.String)
-    gene_list_name = fields.String(metadata={'description': 'the name of the gene list used'})
-    records = fields.List(fields.Nested(SpearmanSchema()))
-    gene_list = fields.List(fields.Nested(SpearmanGeneListSchema()))
-
-
 class InputMatrixListSchema(Schema):
     matrix_ids = fields.List(fields.String)
 
@@ -338,6 +328,10 @@ class AllExpressionForGeneSchema(Schema):
     analysis_id = fields.String()
     expression_value = fields.String()
     expression_type = fields.String()
+
+
+class AsyncRequestSchema(Schema):
+    result_id = fields.UUID()
 
 
 class AllExpressionForGeneListSchema(Schema):
@@ -365,12 +359,31 @@ class DESeqListSchema(Schema):
 def result_schema(schema, many=True):
     if many:
         return Schema.from_dict(
-            {"result": fields.List(fields.Nested(schema))}, name=f'{schema.__name__}ResultList'
+            {'result': fields.List(fields.Nested(schema))},
+            name=f'{schema.__name__}ResultList',
         )
-    return Schema.from_dict({"result": fields.Nested(schema)}, name=f'{schema.__name__}Result')
+    return Schema.from_dict({'result': fields.Nested(schema)}, name=f'{schema.__name__}Result')
 
 
-blueprint = Blueprint('matrices', __name__, url_prefix='/matrices')
+matrices_blueprint = Blueprint('matrices', __name__, url_prefix='/matrices')
+blueprint = matrices_blueprint
+
+
+def get_queue(current_request_args, token):
+    """
+    Determines which queue to put an async request in.
+
+    TODO: VDB-2147: add check in db users table
+
+    """
+    # check for ?production=true in the endpt;
+    # then, check if user is eligible
+    queue = 'nonproduction'
+    production = current_request_args.get('production', False)
+    if production and token['preferred_username'] in current_app.config.production_users:
+        queue = 'production'
+
+    return queue
 
 
 def get_session_id():
@@ -429,7 +442,7 @@ def get_libraries_for_matrix(matrix_id):
         records = conn.execute(text(stmt), {'m_id': matrix_id}).fetchall()
     records = [row._asdict() for row in records]
     usage_notices = get_usage_notices(conn, matrix_id)
-    return db.jsonify({"result": {"usage_notices": usage_notices, "records": records}})
+    return db.jsonify({'result': {'usage_notices': usage_notices, 'records': records}})
 
 
 @blueprint.route('/<string:matrix_id>/genes', methods=['GET'])
@@ -441,12 +454,12 @@ def get_genes_for_matrix(matrix_id):
     conn = db.get_conn()
     matrix_id_found = verify_matrix_id(conn, matrix_id)
     if matrix_id_found:
-        stmt = f"select gene_id from {full_name(ExpressionMatrixGenes)} where matrix_id = :m_id;"
+        stmt = f'select gene_id from {full_name(ExpressionMatrixGenes)} where matrix_id = :m_id;'
         with conn.begin():
             records = conn.execute(text(stmt), {'m_id': matrix_id}).fetchall()
         records = [row._asdict() for row in records]
         usage_notices = get_usage_notices(conn, matrix_id)
-        return db.jsonify({"result": {"usage_notices": usage_notices, "records": records}})
+        return db.jsonify({'result': {'usage_notices': usage_notices, 'records': records}})
 
     else:
         abort(HTTPStatus.NOT_FOUND, 'matrix id not found')
@@ -468,7 +481,7 @@ def get_qc_cohorts_for_matrix(matrix_id):
             records = conn.execute(text(stmt), {'m_id': matrix_id}).fetchall()
         records = [row._asdict() for row in records]
         usage_notices = get_usage_notices(conn, matrix_id)
-        return db.jsonify({"result": {"usage_notices": usage_notices, "records": records}})
+        return db.jsonify({'result': {'usage_notices': usage_notices, 'records': records}})
 
     else:
         abort(HTTPStatus.NOT_FOUND, 'matrix id not found')
@@ -527,12 +540,14 @@ def get_qc_values_for_matrix(matrix_id, cohort_id):
                         qc_type_df = qc_type_df.rename(columns={'qc_value': qc_type})
                         qc_type_df = qc_type_df.drop('qc_type', axis=1)
                         df = df.merge(
-                            qc_type_df, how='left', on=['matrix_gene_id', 'cohort_gene_id']
+                            qc_type_df,
+                            how='left',
+                            on=['matrix_gene_id', 'cohort_gene_id'],
                         )
 
                 records = json.loads(df.to_json(orient='records'))
 
-        return db.jsonify({"result": {"usage_notices": usage_notices, "records": records}})
+        return db.jsonify({'result': {'usage_notices': usage_notices, 'records': records}})
     else:
         abort(HTTPStatus.NOT_FOUND, 'matrix id not found')
 
@@ -556,7 +571,7 @@ def get_gene_averages_for_matrix(matrix_id):
             records = conn.execute(text(stmt), {'m_id': matrix_id}).fetchall()
         records = [row._asdict() for row in records]
         usage_notices = get_usage_notices(conn, matrix_id)
-        return db.jsonify({"result": {"usage_notices": usage_notices, "records": records}})
+        return db.jsonify({'result': {'usage_notices': usage_notices, 'records': records}})
     else:
         abort(HTTPStatus.NOT_FOUND, 'matrix id not found')
 
@@ -582,7 +597,7 @@ def get_quartiles_for_matrix(matrix_id):
         with conn.begin():
             records = conn.execute(text(stmt), {'m_id': matrix_id}).fetchall()
         records = [row._asdict() for row in records]
-        return db.jsonify({"result": {"usage_notices": usage_notices, "records": records}})
+        return db.jsonify({'result': {'usage_notices': usage_notices, 'records': records}})
     else:
         abort(HTTPStatus.NOT_FOUND, 'matrix id not found')
 
@@ -596,7 +611,7 @@ def get_all_expression_values_for_gene_in_matrix(matrix_id, gene_id):
     conn = db.get_conn()
     matrix_id_found = verify_matrix_id(conn, matrix_id)
     if matrix_id_found:
-        stmt = f"select gene_id from {full_name(ExpressionMatrixGenes)} where matrix_id = :m_id;"
+        stmt = f'select gene_id from {full_name(ExpressionMatrixGenes)} where matrix_id = :m_id;'
         with conn.begin():
             genes_for_matrix = conn.execute(text(stmt), {'m_id': matrix_id}).fetchall()
         if gene_id in [item[0] for item in genes_for_matrix]:
@@ -609,152 +624,11 @@ def get_all_expression_values_for_gene_in_matrix(matrix_id, gene_id):
                 records = conn.execute(text(stmt), {'m_id': matrix_id, 'g_id': gene_id}).fetchall()
             records = [row._asdict() for row in records]
             usage_notices = get_usage_notices(conn, matrix_id)
-            return db.jsonify({"result": {"usage_notices": usage_notices, "records": records}})
+            return db.jsonify({'result': {'usage_notices': usage_notices, 'records': records}})
         else:
             abort(HTTPStatus.NOT_FOUND, 'gene id not found in matrix')
     else:
         abort(HTTPStatus.NOT_FOUND, 'matrix id not found')
-
-
-@blueprint.route('/<string:matrix_id>/stats', methods=['POST'])
-@blueprint.arguments(InputRpkmGeneListSchema)
-@blueprint.response(200, result_schema(StatsVerboseSchema, many=False))
-def gene_stats_multiple(body, matrix_id):
-    """
-    Batch calculate the stats against the current matrix
-
-    Calculate percentile and kIQR for input expression_value values against the current matrix
-    """
-    token = validate_token(request)
-    df = pd.DataFrame(body['data'])
-    if df.empty:
-        return db.jsonify({"result": {"usage_notices": [], "records": []}})
-
-    with db.Conn() as conn:
-        matrix_id_found = verify_matrix_id(conn, matrix_id)
-        if not matrix_id_found:
-            abort(HTTPStatus.NOT_FOUND, 'matrix id not found')
-        check_matrix_access(conn, token, matrix_id)
-
-        output = do_stats_on_input_df(conn, df, matrix_id)
-
-        records = output.to_dict(orient='records')
-        usage_notices = get_usage_notices(conn, matrix_id)
-        return db.jsonify({"result": {"usage_notices": usage_notices, "records": records}})
-
-
-@blueprint.route(
-    '/<string:matrix_id>/stats-from-rsem-analysis/<string:analysis_id>', methods=['POST']
-)
-@blueprint.response(200, result_schema(StatsVerboseFromAnalysisSchema, many=False))
-def gene_analysis_stats(matrix_id, analysis_id):
-    """
-    Batch calculate the stats against the current matrix
-
-    Calculate percentile and kIQR for input expression_value values against the current matrix
-    """
-    token = validate_token(request)
-
-    with db.Conn() as conn:
-        matrix_id_found = verify_matrix_id(conn, matrix_id)
-        if not matrix_id_found:
-            abort(HTTPStatus.NOT_FOUND, 'matrix id not found')
-        check_matrix_access(conn=conn, token=token, matrix_id=matrix_id)
-        with conn.begin():
-            analysis_id_found = conn.execute(
-                text(
-                    """
-            select exists (
-                select analysis_id from data.rsem_genes
-                where analysis_id = :analysis_id
-            );
-        """
-                ),
-                {'analysis_id': analysis_id},
-            ).fetchall()[0][0]
-        if not analysis_id_found:
-            abort(HTTPStatus.NOT_FOUND, 'rsem analysis not found')
-
-        output = do_stats_on_input_analysis_id(conn, analysis_id, matrix_id)
-
-        records = output.to_dict(orient='records')
-        usage_notices = get_usage_notices(conn, matrix_id)
-        return db.jsonify({"result": {"usage_notices": usage_notices, "records": records}})
-
-
-@blueprint.route('/<string:matrix_id>/genes/<string:gene_id>/stats', methods=['POST'])
-@blueprint.arguments(InputRpkmSchema)
-@blueprint.response(200, result_schema(StatsSchema, many=False))
-def gene_stats_single(body, matrix_id, gene_id):
-    """
-    Calculate the stats for a given gene against the current matrix
-
-    Gets the percentile and kiqr of an expression_value value for a single gene compared to the current matrix
-    """
-    token = validate_token(request)
-
-    with db.Conn() as conn:
-        matrix_id_found = verify_matrix_id(conn, matrix_id)
-
-        if not matrix_id_found:
-            abort(HTTPStatus.NOT_FOUND, 'matrix id not found')
-
-        check_matrix_access(conn, token, matrix_id)
-
-        percentile = calculate_percentile_for_single_gene(
-            conn, matrix_id, gene_id, body['expression_value']
-        )
-        kiqr = calculate_kiqr_for_single_gene(conn, matrix_id, gene_id, body['expression_value'])
-        zscore = calculate_zscore_for_single_gene(
-            conn, matrix_id, gene_id, body['expression_value']
-        )
-        log2_zscore_with_minvals = calculate_log2_zscore_with_minvals_for_single_gene(
-            conn, matrix_id, gene_id, body['expression_value']
-        )
-        log2_zscore_with_no_zeroes = calculate_log2_zscore_with_no_zeroes_for_single_gene(
-            conn, matrix_id, gene_id, body['expression_value']
-        )
-        percent_zeroes = calculate_percent_zeroes_for_single_gene(conn, matrix_id, gene_id)
-        records = [
-            {
-                "percentile": percentile,
-                "kiqr": kiqr,
-                "zscore": zscore,
-                "log2_zscore_with_minvals": log2_zscore_with_minvals,
-                "log2_zscore_with_no_zeroes": log2_zscore_with_no_zeroes,
-                "percent_zeroes": percent_zeroes,
-            }
-        ]
-        usage_notices = get_usage_notices(conn, matrix_id)
-        return db.jsonify({"result": {"usage_notices": usage_notices, "records": records}})
-
-
-@blueprint.route('/<string:matrix_id>/genes/<string:gene_id>/stats-multi-input', methods=['POST'])
-@blueprint.arguments(InputExpvalListSchema)
-@blueprint.response(200, result_schema(StatsSchema, many=True))
-def gene_stats_single_gene_multi_input(body, matrix_id, gene_id):
-    """
-    Calculate the stats for a given gene against the current matrix
-
-    Gets percentile, kiqr and zscore for multiple labelled input values
-    for a single gene compared to the current matrix.
-    """
-    token = validate_token(request)
-
-    with db.Conn() as conn:
-        matrix_id_found = verify_matrix_id(conn, matrix_id)
-
-        if not matrix_id_found:
-            abort(HTTPStatus.NOT_FOUND, 'matrix id not found')
-
-        check_matrix_access(conn, token, matrix_id)
-
-        df = pd.DataFrame(body['data'], columns=['label', 'expression_value'])
-        output_df = do_stats_for_multiple_inputs_on_single_gene(conn, df, matrix_id, gene_id)
-
-        records = output_df.to_dict(orient='records')
-        usage_notices = get_usage_notices(conn, matrix_id)
-        return db.jsonify({"result": {"usage_notices": usage_notices, "records": records}})
 
 
 @blueprint.route('/<string:matrix_id>/gene-mapping/<string:gene_id>', methods=['GET'])
@@ -782,45 +656,8 @@ def find_gene_id(matrix_id, gene_id):
         return db.jsonify_result(matching_genes)
 
 
-@blueprint.route('/<string:matrix_id>/spearman-correlation/<string:analysis_id>', methods=['GET'])
-@blueprint.arguments(InputGeneListSchema)
-@blueprint.response(200, result_schema(SpearmanListSchema, many=False))
-def do_matrix_spearman_correlation(body, matrix_id, analysis_id):
-    """ """
-    token = validate_token(request)
-
-    gene_list_name = None
-    if 'gene_list_name' in body:
-        gene_list_name = body['gene_list_name']
-
-    with db.Conn() as conn:
-        verify_matrix_id(conn, matrix_id)
-        output = do_spearman_corr_on_input_analysis_id(
-            conn=conn, matrix_id=matrix_id, analysis_id=analysis_id, gene_list_name=gene_list_name
-        )
-        records = [row._asdict() for row in output['output']]
-        gene_list = [row._asdict() for row in output['gene_list']]
-        gene_list_name = output['gene_list_name']
-        usage_notices = get_usage_notices(conn, matrix_id)
-        return db.jsonify(
-            {
-                "result": {
-                    "usage_notices": usage_notices,
-                    "records": records,
-                    "gene_list": gene_list,
-                    "gene_list_name": gene_list_name,
-                }
-            }
-        )
-
-
-@blueprint.route('/<string:gene_id>/expression-values', methods=['GET'])
-@blueprint.arguments(InputMatrixListSchema)
-@blueprint.response(200, result_schema(AllExpressionForGeneListSchema, many=False))
 def get_all_expression_for_gene_in_multiple_matrices(body, gene_id):
     """ """
-    token = validate_token(request)
-
     matrix_list = body['matrix_ids']
 
     with db.Conn() as conn:
@@ -833,7 +670,39 @@ def get_all_expression_for_gene_in_multiple_matrices(body, gene_id):
         output = get_expression_for_gene_in_multiple_matrices(conn, gene_id, matrix_list)
         records = [row._asdict() for row in output]
 
-        return db.jsonify({"result": {"usage_notices": usage_notices, "records": records}})
+        response = {'result': {'usage_notices': usage_notices, 'records': records}}
+        return response
+
+
+# specify the name here or else flask assumes this is in the matrices.py file
+@shared_task(ignore_result=False, name='async_get_all_expression_values_for_gene')
+def async_get_all_expression_values_for_gene(username, gene_id, body):
+    response = get_all_expression_for_gene_in_multiple_matrices(body, gene_id)
+    response = json.dumps(response)
+    response = response.encode('utf-8')
+    return lzma.compress(response)
+
+
+@blueprint.route('/<string:gene_id>/expression-values', methods=['GET'])
+@blueprint.arguments(InputMatrixListSchema)
+@blueprint.response(200, result_schema(AllExpressionForGeneListSchema, many=False))
+def start_get_all_expression_for_gene_in_multiple_matrices(body, gene_id):
+    """ """
+    token = validate_token(request)
+    result = get_all_expression_for_gene_in_multiple_matrices(body, gene_id)
+    return db.jsonify(result)
+
+
+@blueprint.route('/<string:gene_id>/expression-values', methods=['GET'])
+@blueprint.arguments(InputMatrixListSchema)
+def start_async_get_all_expression_for_gene_in_multiple_matrices(body, gene_id):
+    """ """
+    token = validate_token(request)
+    queue = get_queue(request.args, token)
+    result = async_get_all_expression_values_for_gene.apply_async(
+        [token['preferred_username'], gene_id, body], queue=queue
+    )
+    return {'result_id': result.id}
 
 
 @blueprint.route('/deseq/<string:cohort_a_id>/<string:cohort_b_id>', methods=['GET'])
@@ -846,4 +715,4 @@ def get_deseq_data(cohort_a_id, cohort_b_id):
         output = get_deseq_data_for_cohorts(conn, cohort_a_id, cohort_b_id)
         records = [row._asdict() for row in output]
 
-        return db.jsonify({"result": {"records": records}})
+        return db.jsonify({'result': {'records': records}})
