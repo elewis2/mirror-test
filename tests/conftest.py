@@ -25,24 +25,24 @@ def test_app():
     Provides an app with a connection to keycloak_dev and a db that could be empty.
     To be used when running tests that will set up their own dummy data.
     """
-    vdbe_api.app.config['TESTING'] = True
-    vdbe_api.app.config['ENV'] = 'test'
+    vdbe_api.application.config['TESTING'] = True
+    vdbe_api.application.config['ENV'] = 'test'
     global_config_path = vdbe_api.global_config_path
     current_config_path = os.path.join(global_config_path, 'test.ini')
     current_config = configparser.ConfigParser()
     current_config.read(current_config_path)
-    vdbe_api.app.config.keycloak = current_config['keycloak']
-    vdbe_api.app.config.db = current_config['db']
-    with open(vdbe_api.app.config.keycloak['keyfile'], 'r') as keycloak_keyfile:
-        vdbe_api.app.config.keycloak['key'] = keycloak_keyfile.read()
-    yield vdbe_api.app
+    vdbe_api.application.config.keycloak = current_config['keycloak']
+    vdbe_api.application.config.db = current_config['db']
+    with open(vdbe_api.application.config.keycloak['keyfile'], 'r') as keycloak_keyfile:
+        vdbe_api.application.config.keycloak['key'] = keycloak_keyfile.read()
+    yield vdbe_api.application
 
 
 @pytest.fixture(scope='session')
 def session_client():
     """Provides a client for tests that expect live db data."""
-    vdbe_api.app.config['TESTING'] = True
-    with vdbe_api.app.test_client() as client:
+    vdbe_api.application.config['TESTING'] = True
+    with vdbe_api.application.test_client() as client:
         data = {'username': os.environ['API_USER'], 'password': os.environ['API_PASS']}
         result = client.post('token', json=data)
         assert result.status_code == HTTPStatus.OK
