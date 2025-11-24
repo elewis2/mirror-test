@@ -15,16 +15,6 @@ import pandas as pd
 import json
 
 
-# Retry getting token this many times.
-# Getting a token should be quick as long as there
-# are processes free to pick up the request.
-MAX_RETRY_FOR_TOKEN = os.environ.get("MAX_RETRY_FOR_TOKEN", 3)
-
-# Retry get async result this many times.
-# Getting a result can take a long time (up to several minutes)
-# depending on how complex the database operations are.
-MAX_RETRY_FOR_RESULT_RETRIEVAL = os.environ.get("MAX_RETRY_FOR_RESULT_RETRIEVAL", 60)
-
 gene_expr_vals = [
     {'gene_id': 'ENSG00000222236', 'expression_value': 0.0},
     {'gene_id': 'ENSG00000178764', 'expression_value': 23.82},
@@ -35,27 +25,25 @@ gene_expr_vals = [
     {'gene_id': 'ENSG00000261039', 'expression_value': 0.0},
     {'gene_id': 'ENSG00000148660', 'expression_value': 34.63},
     {'gene_id': 'ENSG00000242086', 'expression_value': 177.29},
-    {'gene_id': 'ENSG00000274353', 'expression_value': 0.0}
-    ]
+    {'gene_id': 'ENSG00000274353', 'expression_value': 0.0},
+]
 
 matrix_id = 'tcga_coad_v10_tpm'
 
 
-def vdb_get_token(username, password, url):
+def vdb_get_token(username, password, url, max_retry_for_token):
     """
     vardb microservice session access token from username, password.
     """
     print(f"Getting vardb {username} token for {url}")
 
     response = requests.Response()
-    for retry in range(MAX_RETRY_FOR_TOKEN):
-        response = requests.post(
-            f"{url}/token", json={"username": username, "password": password}
-        )
+    for retry in range(max_retry_for_token):
+        response = requests.post(f"{url}/token", json={"username": username, "password": password})
         if response.status_code < 500:
             break
         else:
-            print(f"Retrying vdb_get_token {retry} of {MAX_RETRY_FOR_TOKEN}")
+            print(f"Retrying vdb_get_token {retry} of {max_retry_for_token}")
     try:
         return response.json()["token"]
     except Exception as err:
@@ -64,11 +52,11 @@ def vdb_get_token(username, password, url):
         raise err
 
 
-def vdb_get_async_result(url, result_id, token):
+def vdb_get_async_result(url, result_id, token, max_retry_for_result):
     """
     Retrieve the result.
-     """
-    for retry in range(MAX_RETRY_FOR_RESULT_RETRIEVAL):
+    """
+    for retry in range(max_retry_for_result):
         result_url = f"{url}/result/{result_id}"
         result = requests.get(
             result_url,
@@ -98,16 +86,11 @@ def vdb_get_async_result(url, result_id, token):
     return result.json()["value"]
 
 
-def main():
-
-    url = os.environ.get("VDBMICRO_URL", False)
-    username = os.environ.get("VDBMICRO_USER", False)
-    password = os.environ.get("VDBMICRO_PASS", False)
-
+def check_celery_connectivity(url, username, password, max_retry_for_token, max_retry_for_result):
     if not url or not username or not password:
         raise Exception('missing env vars needed for this script')
 
-    token = vdb_get_token(username, password, url)
+    token = vdb_get_token(username, password, url, max_retry_for_token)
 
     print('Submitting async query')
     query_url = f"{url}/matrices/{matrix_id}/stats/async"
@@ -121,7 +104,7 @@ def main():
     print(f'Async query submitted successfully. Result_id: {result_id}')
 
     print('Getting result using result_id...')
-    result_value = vdb_get_async_result(url, result_id, token)
+    result_value = vdb_get_async_result(url, result_id, token, max_retry_for_result)
 
     usage_notices = result_value['result']['usage_notices']
     print('Result:')
@@ -129,5 +112,24 @@ def main():
     df = pd.DataFrame(result_value["result"]["records"])
     print(f'records:')
     print(df)
+
+
+def main():
+    url = os.environ.get("VDBMICRO_URL", False)
+    username = os.environ.get("VDBMICRO_USER", False)
+    password = os.environ.get("VDBMICRO_PASS", False)
+
+    # Retry getting token this many times.
+    # Getting a token should be quick as long as there
+    # are processes free to pick up the request.
+    max_retry_for_token = os.environ.get("MAX_RETRY_FOR_TOKEN", 3)
+
+    # Retry get async result this many times.
+    # Getting a result can take a long time (up to several minutes)
+    # depending on how complex the database operations are.
+    max_retry_for_result = os.environ.get("MAX_RETRY_FOR_RESULT_RETRIEVAL", 60)
+
+    check_celery_connectivity(url, username, password, max_retry_for_token, max_retry_for_result)
+
 
 main()
