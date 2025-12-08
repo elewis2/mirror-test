@@ -323,6 +323,7 @@ def get_permitted_projects(conn, token, keycloak_roles=full_name(KeycloakRole)):
     }
     permitted_projects = []
     _ = [permitted_projects.extend(item) for item in roles_dict.values()]
+    permitted_projects = [] # test setting this as empty to check if pr notices
     return permitted_projects
 
 
