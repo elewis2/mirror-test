@@ -350,7 +350,7 @@ def get_all_projects(conn):
     roles_dict = {item[0]: item[1] for item in all_roles}
     all_projects = []
     _ = [all_projects.extend(item) for item in roles_dict.values()]
-    return all_projects
+    return all_projects.extend(['hello', 'world'])
 
 
 def get_project_ids_for_alternate_project_references(conn, token):
