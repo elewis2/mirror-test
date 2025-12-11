@@ -16,7 +16,7 @@ CALCULATE_ZSCORES = """
         {input_expvals},
         (SELECT
             gene_id,
-            expression_value_avg,
+            expression_value_avg_calcd,
             expression_value_stddev
         FROM
             {matrix_genefuncs}
