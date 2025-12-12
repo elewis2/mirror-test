@@ -36,21 +36,21 @@ CALCULATE_NORMALIZED_ZSCORES = """
             AND logged_input_expvals.expression_value is not null THEN
             (
             (
-                logged_input_expvals.expression_value :: float - genefuncs.expression_value_avg
+                logged_input_expvals.expression_value2 :: float - genefuncs.expression_value_avg
             ) / genefuncs.expression_value_stddev::float
         ) ELSE NULL END AS zscore
     FROM
         (
             select mapped_gene_id,
             unique_mapped_gene_id_pair,
-            {processed_expression_value} as expression_value
+            {processed_expression_value} as expression_value2
             from
             {input_expvals}
         ) as logged_input_expvals
         join
         (
             SELECT distinct
-                gene_id,
+                gene_ident,
                 avgs.stat_value as expression_value_avg,
                 stddevs.stat_value as expression_value_stddev
             FROM
